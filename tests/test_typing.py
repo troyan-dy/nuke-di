@@ -5,13 +5,12 @@ page have to pass without a `type: ignore`, so they are checked straight from do
 
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 from typing import Final
 
 import pytest
 
-from tests.test_docs import document, split
+from tests.test_docs import document, python_blocks
 
 pytest.importorskip("mypy")
 
@@ -76,19 +75,6 @@ def test_override(deps: Dependencies) -> None:
     with deps.override(Database, FakeDatabase()) as fake:
         assert_type(fake, Database)
 """
-
-
-def python_blocks(text: str) -> list[str]:
-    """
-    The Python code blocks of a Markdown document, without the fences.
-    """
-    blocks = []
-    for block in split(text)[1]:
-        lines = textwrap.dedent(block).splitlines()
-        if lines[0] == "```python":
-            code = "\n".join(lines[1:-1])
-            blocks.append(f"{code}\n")
-    return blocks
 
 
 def strict_mypy(root: Path) -> subprocess.CompletedProcess[str]:
