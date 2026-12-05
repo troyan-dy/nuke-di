@@ -65,8 +65,7 @@ def resolve_tree(container: "Dependencies", client_class: type[Client]) -> Clien
 
         while True:
             # The innermost frame takes the clients that exist; a missing one is built first, in a frame of its own.
-            # The `continue` of the else resumes this `while`, skipping the `break` that opens that frame.
-            for key, dependency in pending:  # noqa: WPS327
+            for key, dependency in pending:
                 # Not kept in a local: an `__init__` that flushes the container replaces the dict
                 entry = container._clients.get(dependency)
                 if entry is None:
@@ -88,11 +87,11 @@ def resolve_tree(container: "Dependencies", client_class: type[Client]) -> Clien
                 # Publish the instance and its declared relationships together.
                 container._clients[client_class] = Registration(inst, tuple(arguments.values()))
 
-                if not waiting:
-                    return inst
-                # The consumer resumes at its next argument
-                client_class, arguments, init, pending, key = waiting.pop()
-                init[key] = inst
-                continue
+                if waiting:
+                    # The consumer resumes at its next argument
+                    client_class, arguments, init, pending, parent_key = waiting.pop()
+                    init[parent_key] = inst
+                    continue
+                return inst
             # A frame opens for the dependency the for loop broke at
             break

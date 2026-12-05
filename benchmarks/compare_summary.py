@@ -52,7 +52,7 @@ FIGURES: Final = (
     ),
     Figure("A cached root", WARM, "mixed", TREE_SIZE),
     Figure("A FastAPI request with a client", REQUEST, "FastAPI", None),
-    Figure("Startup: 8 clients, connect() of 1–60 ms", STARTUP, APPLICATION, None, chart=False),  # noqa: RUF001
+    Figure("Startup: 8 clients, connect() of 1\u201360 ms", STARTUP, APPLICATION, None, chart=False),
     Figure("Shutdown: the same 8 clients", SHUTDOWN, APPLICATION, None, chart=False),
     Figure("Startup: the product page, 21 clients", STARTUP, PRODUCT_PAGE, None, chart=False),
     Figure("Shutdown: the product page", SHUTDOWN, PRODUCT_PAGE, None, chart=False),
@@ -119,4 +119,4 @@ def _cell(median: float | None, best: float | None, unit: str) -> str:
     if median <= best * TIE:
         return f"**{fmt(median, unit)}**"
     ratio = median / best
-    return f"{fmt(median, unit)} ({ratio:.1f}×)"  # noqa: RUF001
+    return f"{fmt(median, unit)} ({ratio:.1f}\u00d7)"

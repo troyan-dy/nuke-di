@@ -15,7 +15,7 @@ from suite.trees import Tree, client
 
 from nuke_di import Client
 
-PRODUCT_PAGE: Final = "product page: 21 clients, connect() of 10–300 ms"  # noqa: RUF001
+PRODUCT_PAGE: Final = "product page: 21 clients, connect() of 10\u2013300 ms"
 
 
 class Node(NamedTuple):

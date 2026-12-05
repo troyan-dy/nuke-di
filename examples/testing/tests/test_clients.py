@@ -38,7 +38,7 @@ async def test_mock_follows_the_real_signatures(di: Dependencies) -> None:
     db = di.mock(Database)
 
     with pytest.raises(AttributeError):
-        db.add_users  # noqa: B018
+        db.add_users()
     with pytest.raises(TypeError):
         await db.add_user("dave@example.com", confirmed=True)
 

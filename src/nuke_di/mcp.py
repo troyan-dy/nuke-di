@@ -149,7 +149,7 @@ def _annotated_function(call: Callable[..., Any]) -> Any:
         _refuse_partial(call)
         return None
     # A callable object: the SDK reads the annotations of its class's `__call__`
-    method = getattr(type(call), "__call__", None)  # noqa: B004  # the method itself, not a callable() check
+    method = type(call).__call__
     return method if inspect.isfunction(method) else None
 
 
