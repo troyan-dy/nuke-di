@@ -13,10 +13,11 @@ install: ## Install the package and dev dependencies
 	uv sync --locked
 
 .PHONY: lint
-lint: ## Run ruff (lint + format check), flake8 (wemake-python-styleguide), mypy and pyright
+lint: ## Run ruff (lint + format check), flake8 (wemake-python-styleguide), no_comments, mypy and pyright
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run flake8 .
+	uv run python scripts/no_comments.py
 	uv run --group compare mypy
 	uvx $(PYRIGHT)
 
