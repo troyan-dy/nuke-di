@@ -1,8 +1,3 @@
-"""
-The public integration kit: the contract check against an integration written on it, and against integrations
-that break the contract. The integrations of this package run the check in their own test files.
-"""
-
 import inspect
 import sys
 from collections.abc import AsyncIterator, Callable
@@ -16,14 +11,8 @@ from nuke_di._integration import DependsFramework, Framework, bind, running, uni
 from tests.integration_contract.check import check
 from tests.integration_contract.outcomes import Send
 
-# --- an integration on the kit, and integrations that break the contract ------------------------------------
-
 
 class Toy:
-    """
-    A framework of one handler with `Depends`-like markers, for an integration written on the kit.
-    """
-
     def __init__(self) -> None:
         self.handler: Callable[..., Any] | None = None
 
@@ -43,9 +32,6 @@ TOY = DependsFramework(
 
 
 async def toy_call(call: Callable[..., Any]) -> Any:
-    """
-    What a framework does with a rewritten signature: fill every `Annotated[..., ToyDepends(...)]`.
-    """
     kwargs = {}
     for name, argument in inspect.signature(call).parameters.items():
         kwargs[name] = await toy_call(toy_marker(argument.annotation).dependency)
@@ -88,7 +74,6 @@ def notes(group: ExceptionGroup[Exception]) -> list[str]:
 async def test_check_reports_every_broken_case() -> None:
     @asynccontextmanager
     async def run_without_container(toy: tuple[Toy, Dependencies], lifespan: bool) -> AsyncIterator[Send]:
-        # Forgets to connect the container: every handler fails as if the lifespan never ran
         app, container = toy
         assert app.handler is not None
         handler = app.handler
@@ -141,7 +126,6 @@ async def test_check_reports_a_wrong_error_and_a_container_left_resolved() -> No
             async with toy_run(toy, lifespan) as send:
                 yield send
             return
-        # Resolves the clients, then gives up before connect() and leaves them in the container
         for binding in bindings:
             container.resolve(binding.client_class)
         raise ConnectError("Broken.connect() raised OSError: unreachable")
@@ -163,7 +147,6 @@ async def test_check_accepts_the_original_connect_error() -> None:
             async with toy_run(toy, lifespan) as send:
                 yield send
             return
-        # The container's original startup error meets the adapter contract.
         for binding in bind(app.handler, container, TOY):
             container.resolve(binding.client_class)
         await container.connect()
@@ -207,9 +190,6 @@ async def test_check_skips_the_dependency_without_depends() -> None:
     ]
 
 
-# --- bind() ------------------------------------------------------------------------------------------------
-
-
 class Greeter(Client):
     def greet(self) -> str:
         return "hello"
@@ -219,27 +199,26 @@ async def greeting(greeter: Greeter) -> str:
     return greeter.greet()
 
 
-GREETING = ToyDepends(greeting)
+GREETING: Any = ToyDepends(greeting)
 
 
-# String annotations on purpose: `Missing` cannot be evaluated, as a name imported under TYPE_CHECKING
-async def wrapped(  # type: ignore[no-untyped-def]
-    missing: "Missing",  # type: ignore[name-defined]  # noqa: F821
+async def wrapped(
+    missing: Any,
     greeter: "Greeter",
-    text: "str" = GREETING,  # type: ignore[assignment]
-    untyped=None,
-) -> "Missing":  # type: ignore[name-defined]  # noqa: F821
+    text: "str" = GREETING,
+    untyped: Any = None,
+) -> Any:
     return text
 
 
+wrapped.__annotations__ = {"missing": "Missing", "greeter": "Greeter", "text": "str", "return": "Missing"}
+
+
 async def test_bind_evaluates_each_hint_on_its_own() -> None:
-    # One hint that cannot be evaluated leaves only itself as written: the clients of the dependencies are
-    # still found
     container = Dependencies()
 
     bindings = bind(wrapped, container, TOY)
 
-    # The dependency's client, then its own
     assert [binding.client_class for binding in bindings] == [Greeter, Greeter]
     async with running(container, bindings):
         assert await toy_call(greeting) == "hello"
@@ -253,8 +232,6 @@ async def test_bind_evaluates_each_hint_on_its_own() -> None:
 class _Unreadable(type):
     @property
     def __signature__(cls) -> inspect.Signature:
-        # What Python 3.14 raises for a signature whose annotations name what does not exist, evaluated
-        # when read without `from __future__ import annotations`
         raise NameError("name 'Missing' is not defined")
 
 
@@ -298,9 +275,6 @@ def test_bind_binds_a_function_again_for_another_container() -> None:
     assert [binding.container() for binding in bind(handler, second, TOY)] == [second]
 
 
-# --- running() ---------------------------------------------------------------------------------------------
-
-
 async def test_running_forgets_the_bindings_when_disconnect_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     async def handler(greeter: Greeter) -> str:
         return greeter.greet()
@@ -315,6 +289,3 @@ async def test_running_forgets_the_bindings_when_disconnect_raises(monkeypatch: 
             monkeypatch.setattr(container, "disconnect", failing_disconnect)
 
     assert [binding.instance for binding in bindings] == [None]
-
-
-# --- the public names ------------------------------------------------------------------------------------

@@ -1,8 +1,3 @@
-"""
-Runnable code blocks from README.md and docs/guide/ executed in isolated subprocesses and checked against their
-documented output and lifecycle outcomes.
-"""
-
 import os
 import re
 import shlex
@@ -153,7 +148,7 @@ def run_python(
     merge_stderr: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     stderr_stream = subprocess.STDOUT if merge_stderr else subprocess.PIPE
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, *args],
         cwd=cwd,
         env=scrubbed_environment(),

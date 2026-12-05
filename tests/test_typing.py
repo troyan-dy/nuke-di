@@ -1,8 +1,3 @@
-"""
-The public API under `mypy --strict`, as a user's test file sees it: the examples of the "Testing" guide
-page have to pass without a `type: ignore`, so they are checked straight from docs/guide/testing.md.
-"""
-
 import subprocess
 import sys
 from pathlib import Path
@@ -14,7 +9,6 @@ from tests.test_docs import document, python_blocks
 
 pytest.importorskip("mypy")
 
-# The modules used by the Testing guide, from the Quick start and Entrypoints pages.
 QUICK_START = "quick_start.py"
 MODULES: Final = ("class UserService(Client):", "class Reports(Client):", "from nuke_di import entrypoint")
 QUICK_START_HEADER = """
@@ -22,8 +16,6 @@ from nuke_di import DI, Dependencies
 from quick_start import Database, UserService, handler
 """
 
-# What a test touches: the mock API of an autospec Replacement, the type of a Replacement of your own,
-# of a resolved dataclass client and of an injected function
 SNIPPET = """
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
@@ -78,7 +70,6 @@ def test_override(deps: Dependencies) -> None:
 
 
 def strict_mypy(root: Path) -> subprocess.CompletedProcess[str]:
-    # No config file in `root`: the flags are the whole configuration
     command = [
         sys.executable,
         "-m",
@@ -88,13 +79,10 @@ def strict_mypy(root: Path) -> subprocess.CompletedProcess[str]:
         str(root / ".mypy_cache"),
         ".",
     ]
-    return subprocess.run(command, capture_output=True, text=True, check=False, cwd=root)  # noqa: S603 - fixed command
+    return subprocess.run(command, capture_output=True, text=True, check=False, cwd=root)
 
 
 def lay_out(root: Path, block: str) -> None:
-    """
-    A block the "Testing" blocks build on, at the file its first line names; the Quick start at quick_start.py.
-    """
     first = block.splitlines()[0]
     name = first.removeprefix("# ") if first.startswith("# app/") else QUICK_START
     path = root / name
@@ -103,11 +91,6 @@ def lay_out(root: Path, block: str) -> None:
 
 
 def lay_out_modules(root: Path) -> None:
-    """
-    The blocks that MODULES names, laid out under `root` with an `__init__.py` in every package.
-    """
-    # The guide page first: README.md has blocks with the same markers, in a single-file sync.py, which would
-    # otherwise be found first and laid out at the wrong path
     blocks = python_blocks(document(page="workers-and-jobs")) + python_blocks(document())
     for marker in MODULES:
         lay_out(root, next(block for block in blocks if marker in block))
@@ -116,11 +99,8 @@ def lay_out_modules(root: Path) -> None:
 
 
 def header(block: str) -> str:
-    """
-    The imports a "Testing" block needs on top of its own.
-    """
     if "from app." in block:
-        return ""  # a whole test module, with its own imports from the app laid out above
+        return ""
     if "Database" in block:
         return QUICK_START_HEADER
     return ""
@@ -144,3 +124,15 @@ def test_public_api_passes_strict_mypy(tmp_path: Path) -> None:
     checked = strict_mypy(tmp_path)
 
     assert checked.returncode == 0, checked.stdout
+
+
+def test_entrypoint_rejects_sync_function_in_strict_mypy(tmp_path: Path) -> None:
+    (tmp_path / "sync_entrypoint.py").write_text(
+        "from nuke_di import entrypoint\n\n@entrypoint\ndef main() -> None: ...\n",
+        encoding="utf-8",
+    )
+
+    checked = strict_mypy(tmp_path)
+
+    assert checked.returncode == 1
+    assert "type-var" in checked.stdout

@@ -1,7 +1,3 @@
-"""
-The `inject` and `overrides` scenarios: a function that takes clients, and a tree with a leaf replaced.
-"""
-
 from collections.abc import Iterator
 from functools import partial
 from typing import Final
@@ -10,20 +6,13 @@ from nuke_di import Client, Dependencies
 from suite.measure import Measurement, measured
 from suite.shapes import mixed
 
-# The calls per sample of a call that takes nanoseconds
 _CALLS: Final = 100_000
 
 
-class Database(Client):
-    """
-    A no-op client of the injected function.
-    """
+class Database(Client): ...
 
 
-class Cache(Client):
-    """
-    The other no-op client of the injected function.
-    """
+class Cache(Client): ...
 
 
 def handler(db: Database, cache: Cache) -> tuple[Database, Cache]:
@@ -60,9 +49,7 @@ def overrides_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
         shape = "mixed, a leaf replaced"
 
         samples = measured(repeat, mock_cycle, 1, Dependencies(), leaf, tree.root)
-        # The autospec of mock() costs the same at every N
         yield Measurement("flush() + mock() + resolve()", shape, size, samples, per_client=False)
 
-        # override() needs a container without resolved clients and flushes it on exit
         samples = measured(repeat, override_cycle, 1, Dependencies(), leaf, leaf(), tree.root)
         yield Measurement("override() block + resolve()", shape, size, samples)

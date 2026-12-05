@@ -1,8 +1,3 @@
-"""
-The same bookshop on FastMCP, with a resource, a prompt and a dependency. Run it over stdio:
-`python -m mcp_server.fastmcp_server`.
-"""
-
 from fastmcp import FastMCP
 from fastmcp.dependencies import Depends
 from nuke_di.fastmcp import setup
@@ -10,23 +5,23 @@ from nuke_di.fastmcp import setup
 from mcp_server.clients import Catalog, Database
 
 mcp = FastMCP("bookshop")
-setup(mcp)  # before the tools; the clients connect when the server starts
+setup(mcp)
 
 
 async def bestseller(db: Database) -> str:
-    """A dependency of a tool, which takes a client too."""
     return (await db.titles("fantasy"))[0]
 
 
-@mcp.tool
+_BESTSELLER = Depends(bestseller)
+
+
+@mcp.tool(description="How many books of a genre the shop has.")
 async def count_books(genre: str, catalog: Catalog) -> int:
-    """How many books of a genre the shop has."""
     return await catalog.count(genre)
 
 
-@mcp.tool
-async def recommend(title: str = Depends(bestseller)) -> str:  # noqa: WPS404 - FastMCP reads markers from defaults
-    """The book to start with."""
+@mcp.tool(description="The book to start with.")
+async def recommend(title: str = _BESTSELLER) -> str:
     return f"Start with {title}."
 
 

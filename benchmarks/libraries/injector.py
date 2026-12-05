@@ -1,7 +1,3 @@
-"""
-injector: `__init__` decorated with `@inject`, a singleton binding per class; no async lifecycle.
-"""
-
 from collections.abc import Callable
 from functools import partial
 from typing import Final
@@ -12,10 +8,12 @@ from suite.trees import Tree
 from libraries.library import Library
 from nuke_di import Client
 
+_INIT_ATTR: Final = "__init__"
+
 
 def prepare(tree: Tree) -> None:
     for client_class in tree.clients:
-        client_class.__init__ = inject(client_class.__init__)  # type: ignore[method-assign]
+        setattr(client_class, _INIT_ATTR, inject(client_class.__init__))
 
 
 def _configure(clients: list[type[Client]], binder: Binder) -> None:

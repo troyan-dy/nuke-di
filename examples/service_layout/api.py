@@ -6,7 +6,7 @@ from service_layout.clients import Orders
 from service_layout.models import Order
 
 app = FastAPI()
-setup(app)  # before the routes: the clients they take connect on startup, disconnect on shutdown
+setup(app)
 
 
 class NewOrder(BaseModel):

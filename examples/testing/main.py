@@ -10,7 +10,7 @@ async def register(email: str, signups: Signups) -> int:
 
 
 async def main(email: str) -> int:
-    injected = DI.inject(register)  # code that uses the global DI: tested with `global_di` or `DI.override`
+    injected = DI.inject(register)
     async with DI:
         return await injected(email)
 

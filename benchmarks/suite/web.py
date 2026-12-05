@@ -1,8 +1,3 @@
-"""
-The `fastapi` scenario: one request to a handler that takes a client, against FastAPI without nuke-di. It needs
-fastapi and httpx and is skipped without them.
-"""
-
 import asyncio
 import sys
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Iterator
@@ -13,10 +8,8 @@ from typing import Any, TypeAlias
 
 from suite.measure import Measurement
 
-# Seconds per request of `repeat` samples: benchmarks/run.py `request_samples(app, path, repeat)`
 _Samples: TypeAlias = Coroutine[Any, Any, list[float]]
 RequestSamples: TypeAlias = Callable[[Any, str, int], _Samples]
-# The `get()` of an HTTP client
 Get: TypeAlias = Callable[[str], Awaitable[object]]
 
 
@@ -36,10 +29,6 @@ def fastapi_scenario(sizes: list[int], repeat: int, request_samples: RequestSamp
 
 @asynccontextmanager
 async def serving(app: Any, path: str) -> AsyncIterator[Get]:
-    """
-    The `get` of an HTTP client of the FastAPI `app` through the ASGI transport of httpx, with the lifespan of the
-    app running as on a server, after one `GET path` that must succeed.
-    """
     import httpx
 
     async with app.router.lifespan_context(app):

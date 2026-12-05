@@ -1,26 +1,24 @@
-"""
-How the container reads `__init__`: once per class, from the code object where it can.
-"""
-
 import inspect
 import logging
 from dataclasses import dataclass
 from functools import wraps
-from typing import Any
+from importlib import util as importlib_util
+from pathlib import Path
+from typing import Any, Final, cast
 
 import pytest
 
 from nuke_di import Client, Dependencies, InvalidSignatureError
 
-ENTRY = "__nuke_di_arguments__"
+ENTRY: Final = "__nuke_di_arguments__"
+_SIGNATURE_ATTR: Final = "__signature__"
+_INIT_ATTR: Final = "__init__"
 
 
-class Database(Client):
-    """A client without an `__init__` of its own."""
+class Database(Client): ...
 
 
-class Cache(Client):
-    """A second client without an `__init__`."""
+class Cache(Client): ...
 
 
 class Repository(Client):
@@ -28,8 +26,7 @@ class Repository(Client):
         self.db = db
 
 
-class Inherits(Repository):
-    """The `__init__` of `Repository`, inherited."""
+class Inherits(Repository): ...
 
 
 class Redefines(Repository):
@@ -78,16 +75,19 @@ class DeclaredSignature(Client):
 
 
 DeclaredSignature.__init__.__annotations__ = {"db": Database, "return": None}
-DeclaredSignature.__init__.__signature__ = inspect.Signature(  # type: ignore[attr-defined]
-    [
-        inspect.Parameter("self", inspect.Parameter.POSITIONAL_OR_KEYWORD),
-        inspect.Parameter("db", inspect.Parameter.KEYWORD_ONLY),
-    ]
+setattr(
+    DeclaredSignature.__init__,
+    _SIGNATURE_ATTR,
+    inspect.Signature(
+        [
+            inspect.Parameter("self", inspect.Parameter.POSITIONAL_OR_KEYWORD),
+            inspect.Parameter("db", inspect.Parameter.KEYWORD_ONLY),
+        ]
+    ),
 )
 
 
 class ClassSignature(Client):
-    # `inspect.signature(ClassSignature)` would report it; the container reads `__init__` itself
     __signature__ = inspect.Signature([inspect.Parameter("other", inspect.Parameter.KEYWORD_ONLY)])
 
     def __init__(self, db: Database) -> None:
@@ -119,7 +119,7 @@ def test_inherited_init_shares_the_entry_of_the_base_class() -> None:
 
     assert isinstance(client.db, Database)
     assert ENTRY not in Inherits.__dict__
-    assert Inherits.__nuke_di_arguments__ is Repository.__dict__[ENTRY]  # type: ignore[attr-defined]
+    assert getattr(Inherits, ENTRY) is Repository.__dict__[ENTRY]
 
 
 def test_class_that_forbids_attributes_is_read_every_time() -> None:
@@ -155,33 +155,37 @@ def test_replaced_init_is_read_again() -> None:
     def init(self: Any, cache: Cache) -> None:
         self.cache = cache
 
-    Patched.__init__ = init  # type: ignore[method-assign, assignment]
+    setattr(Patched, _INIT_ATTR, init)
     client = Dependencies().resolve(Patched)
 
-    assert isinstance(client.cache, Cache)  # type: ignore[attr-defined]
+    assert isinstance(client.__dict__["cache"], Cache)
     assert Patched.__dict__[ENTRY] == (init, {"cache": Cache})
 
 
 def test_failed_type_hints_are_not_cached() -> None:
     class Uses(Client):
-        def __init__(self, local: "Local") -> None:  # type: ignore[name-defined]  # noqa: F821
+        def __init__(self, local: Any) -> None:
             self.local = local
+
+    Uses.__init__.__annotations__["local"] = "Local"
 
     for _ in range(2):
         with pytest.raises(InvalidSignatureError, match=r"^Cannot evaluate the type hints of \"Uses.__init__\""):
-            Dependencies().resolve(Uses)
+            cast(Any, Dependencies()).resolve(Uses)
 
     assert ENTRY not in Uses.__dict__
 
 
 def test_failed_signature_is_not_cached() -> None:
     class NoHint(Client):
-        def __init__(self, db) -> None:  # type: ignore[no-untyped-def]
+        def __init__(self, db: object) -> None:
             self.db = db
+
+    NoHint.__init__.__annotations__ = {"return": None}
 
     for _ in range(2):
         with pytest.raises(InvalidSignatureError, match=r"has no type hint"):
-            Dependencies().resolve(NoHint)  # type: ignore[nuke-di]
+            cast(Any, Dependencies()).resolve(NoHint)
 
     assert ENTRY not in NoHint.__dict__
 
@@ -229,16 +233,21 @@ def test_keyword_only_dataclass() -> None:
     assert (type(client.db), client.retries) == (Database, 3)
 
 
-def test_future_annotations() -> None:
-    namespace: dict[str, Any] = {"Client": Client, "Database": Database}
-    exec(  # noqa: S102, WPS421 - a module written with string annotations, as real code is
+def test_future_annotations(tmp_path: Path) -> None:
+    module_path = tmp_path / "future_annotations_case.py"
+    module_path.write_text(
         "from __future__ import annotations\n"
         "class Service(Client):\n"
         "    def __init__(self, db: Database, retries: int = 3) -> None:\n"
         "        self.db, self.retries = db, retries\n",
-        namespace,
+        encoding="utf-8",
     )
-    service = namespace["Service"]
+    spec = importlib_util.spec_from_file_location("future_annotations_case", module_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib_util.module_from_spec(spec)
+    module.__dict__.update(Client=Client, Database=Database)
+    spec.loader.exec_module(module)
+    service = module.Service
 
     client = Dependencies().resolve(service)
 
@@ -257,4 +266,4 @@ def test_resolve_logs_only_when_debug_is_enabled(caplog: pytest.LogCaptureFixtur
         'Resolving dependency "Repository"',
         'Resolving dependency "Database"',
     ]
-    assert caplog.records[0].client == "Repository"  # type: ignore[attr-defined]
+    assert caplog.records[0].__dict__["client"] == "Repository"

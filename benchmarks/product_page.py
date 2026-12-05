@@ -1,13 +1,3 @@
-"""
-The picture of the product page in the README and docs/benchmarks.md, from the JSON of `compare.py --only connect`.
-
-    uv run --group compare python benchmarks/product_page.py [JSON] [SVG]
-
-The tree of benchmarks/compare_trees.py with the connect() time of every client, and the startup and the shutdown
-of every library on one scale, nuke-di in color and the others in gray. Light and dark, as the other pictures of
-docs/. Where everything goes is product_page_layout.py; the sections are product_page_sections.py.
-"""
-
 import json
 import sys
 from pathlib import Path
@@ -25,9 +15,6 @@ SVG: Final = ROOT / "docs" / "product-page.svg"
 
 
 def medians(report: dict[str, Any]) -> Figures:
-    """
-    The median of every library and scenario of the product page.
-    """
     figures = {}
     for row in report["results"]:
         if row["shape"] == PRODUCT_PAGE and row["median"] is not None:
@@ -36,9 +23,6 @@ def medians(report: dict[str, Any]) -> Figures:
 
 
 def bar_rows(figures: Figures) -> tuple[list[BarRow], list[BarRow]]:
-    """
-    The bars of the startup and of the shutdown, nuke-di first.
-    """
     startup = [
         (NUKE_DI, figures[NUKE_DI, STARTUP], True),
         ("dependency-injector, a Resource per client", figures[DEPENDENCY_INJECTOR, STARTUP], False),

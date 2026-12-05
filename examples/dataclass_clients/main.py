@@ -11,7 +11,7 @@ async def handler(user: str, amount: int, checkout: Checkout) -> int:
 
 async def main() -> None:
     injected = DI.inject(handler)
-    print(DI.resolve(Checkout))  # the generated __repr__ lists the injected fields
+    print(DI.resolve(Checkout))
     amount = 120
     async with DI:
         print("placed order", await injected("alice", amount))

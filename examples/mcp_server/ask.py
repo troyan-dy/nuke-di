@@ -1,8 +1,3 @@
-"""
-An MCP host in a few lines: start a server over stdio, list its tools and call one. Run `python -m mcp_server.ask`,
-or `python -m mcp_server.ask fastmcp_server` for the FastMCP one.
-"""
-
 import asyncio
 import sys
 

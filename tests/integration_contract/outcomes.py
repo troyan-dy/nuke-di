@@ -1,17 +1,10 @@
-"""
-What a case of the contract observes: the events of its clients and handlers, and the errors the app raised.
-"""
-
 import inspect
 from collections.abc import Callable
 
 from nuke_di import ConnectError
 
-# Calls the handler once through the app and raises what the handler raised; what it returns is awaited if
-# it is awaitable, and ignored otherwise
 Send = Callable[[], object]
 
-# What the clients and handlers of the running case did; the cases run one at a time
 _events: list[str] = []
 
 
@@ -27,16 +20,11 @@ def _expect(events: list[str], expected: list[str]) -> None:
 
 
 def _failed_start(error: BaseException) -> bool:
-    # Not the whole message: its wording past the prefix belongs to the container
     message = str(error)
     return isinstance(error, ConnectError) and "Broken" in message and "unreachable" in message
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
-    """
-    `exc`, its causes and contexts, and the members of exception groups among them: a framework may wrap the
-    error of a handler or of a startup.
-    """
     found: list[BaseException] = []
     pending = [exc]
     while pending:

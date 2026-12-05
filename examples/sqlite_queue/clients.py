@@ -8,20 +8,12 @@ from nuke_di import Client
 
 
 class Database(Client):
-    """
-    One sqlite3 connection: the path is read in __init__, the file is opened in connect().
-
-    sqlite3 blocks the event loop for the length of a query, which a local file keeps under a millisecond;
-    a queue on a database server takes an async driver, such as asyncpg, wrapped the same way.
-    """
-
     def __init__(self) -> None:
         default = Path(tempfile.gettempdir()) / "nuke-di-sqlite-queue.db"
         self.path = Path(os.environ.get("QUEUE_DB", default))
         self._connection: sqlite3.Connection | None = None
 
     async def connect(self) -> None:
-        # isolation_level=None: autocommit, every statement is its own transaction
         self._connection = sqlite3.connect(self.path, isolation_level=None)
         print("database: connected")
 
@@ -46,15 +38,10 @@ class Task:
 
 
 class TaskQueue(Client):
-    """
-    A queue on one table: put() adds a pending task, claim() takes the oldest one, done() completes it.
-    """
-
     def __init__(self, db: Database) -> None:
         self._db = db
 
     async def connect(self) -> None:
-        # Database is connected first: it is a dependency
         self._db.connection.execute(
             "CREATE TABLE IF NOT EXISTS tasks ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -73,7 +60,6 @@ class TaskQueue(Client):
         return cursor.lastrowid
 
     async def claim(self) -> Task | None:
-        # One statement, so two consumers on the same file never claim the same task
         row = self._db.connection.execute(
             "UPDATE tasks SET status = 'running'"
             " WHERE id = (SELECT id FROM tasks WHERE status = 'pending' ORDER BY id LIMIT 1)"

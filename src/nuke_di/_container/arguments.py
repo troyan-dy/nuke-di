@@ -1,7 +1,3 @@
-"""
-The arguments of a client's `__init__`, as much of its signature as the container needs, and what is wrong with one.
-"""
-
 import inspect
 from collections.abc import Callable
 from typing import Any, Final, NamedTuple
@@ -10,46 +6,41 @@ from nuke_di._container.hints import optional_client, type_name
 from nuke_di.naming import qualname
 from nuke_di.types import isclient
 
-# `*args` and `**kwargs`: never filled by the container
 VARIADIC: Final = frozenset((inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD))
 
 
 class Argument(NamedTuple):
-    """
-    One argument of an `__init__`, as much of its signature as the container needs.
-    """
-
     name: str
     positional_only: bool
     has_default: bool
 
 
+def _has_plain_code_signature(init: Callable[..., Any]) -> bool:
+    return inspect.isfunction(init) and "__wrapped__" not in init.__dict__ and "__signature__" not in init.__dict__
+
+
+def _code_arguments(init: Callable[..., Any]) -> list[Argument]:
+    code = init.__code__
+    first_argument = 1 if code.co_argcount or not code.co_flags & inspect.CO_VARARGS else 0
+    first_default = code.co_argcount - len(init.__defaults__ or ())
+    return [
+        Argument(
+            name,
+            index < code.co_posonlyargcount,
+            index >= first_default if index < code.co_argcount else name in (init.__kwdefaults__ or ()),
+        )
+        for index, name in enumerate(code.co_varnames[: code.co_argcount + code.co_kwonlyargcount])
+        if index >= first_argument
+    ]
+
+
 def init_arguments(init: Callable[..., Any]) -> list[Argument]:
-    """
-    The arguments of `init` after `self`, without `*args` and `**kwargs`.
-    """
-    # A plain function is read from its code object, which is what `inspect.signature` does at thirty times the cost;
-    # a decorated one (`__wrapped__`), a declared signature or a C function go through `inspect.signature`
-    if inspect.isfunction(init) and "__wrapped__" not in init.__dict__ and "__signature__" not in init.__dict__:
-        code = init.__code__
-        # `self` is the first argument, unless the method takes it through `*args`
-        start = 1 if code.co_argcount or not code.co_flags & inspect.CO_VARARGS else 0
-        # The defaults are the last positional arguments'; the keyword-only arguments' are kept by name
-        first_default = code.co_argcount - len(init.__defaults__ or ())
-        return [
-            Argument(
-                name,
-                index < code.co_posonlyargcount,
-                index >= first_default if index < code.co_argcount else name in (init.__kwdefaults__ or ()),
-            )
-            for index, name in enumerate(code.co_varnames[: code.co_argcount + code.co_kwonlyargcount])
-            if index >= start
-        ]
+    if _has_plain_code_signature(init):
+        return _code_arguments(init)
     return _signature_arguments(init)
 
 
 def argument_problem(argument: Argument, hint: Any, *, caller_owned: bool = False) -> str | None:
-    """Explain why an argument cannot be bound. Ordinary arguments of an injected function are caller-owned."""
     if isclient(hint):
         return "is positional-only, a client is passed by keyword" if argument.positional_only else None
     client = optional_client(hint)

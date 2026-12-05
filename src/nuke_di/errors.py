@@ -1,32 +1,18 @@
 class InvalidSignatureError(TypeError):
-    """
-    A client or function signature cannot be injected.
-    """
+    __slots__ = ("__weakref__",)
 
 
 class CircularDependencyError(InvalidSignatureError):
-    """
-    Clients depend on each other in a cycle, so none of them can be built.
-
-    An `InvalidSignatureError` because the cycle is a mistake in the `__init__` signatures, not in the environment.
-    """
+    __slots__ = ()
 
 
 class ConnectError(Exception):
-    """
-    An error occurred while connecting clients.
-    """
+    __slots__ = ("__weakref__",)
 
 
 class ConnectTimeoutError(ConnectError):
-    """
-    A client did not finish connecting in time.
-
-    The timeout is set by the `CONNECT_TIMEOUT_SECONDS` environment variable.
-    """
+    __slots__ = ()
 
 
 class InitializeDependencyError(Exception):
-    """
-    A dependency raised an exception during initialization.
-    """
+    __slots__ = ("__weakref__",)

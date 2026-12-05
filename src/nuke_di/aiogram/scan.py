@@ -1,8 +1,3 @@
-"""
-The startup's scan of a dispatcher: the client arguments of the handlers of every router, and the refusal of
-the filters and scenes that would take clients.
-"""
-
 from collections.abc import Iterable, Iterator
 from typing import Any
 
@@ -17,10 +12,6 @@ from nuke_di.naming import sname
 
 
 def find(dp: Dispatcher, container: Dependencies, kwargs: dict[str, Any]) -> _Found:
-    """
-    The client arguments of every handler of the dispatcher and its routers, as they are on startup;
-    `kwargs` are the arguments of the startup, which aiogram passes to the handlers too.
-    """
     reserved = _RESERVED | dp.workflow_data.keys() | kwargs.keys()
     found = _Found(container, reserved)
     for router in dp.chain_tail:
@@ -31,7 +22,6 @@ def find(dp: Dispatcher, container: Dependencies, kwargs: dict[str, Any]) -> _Fo
 
 def _scan_observers(router: Router, found: _Found) -> None:
     for observer in router.observers.values():
-        # The filters of the observer itself, `router.message.filter(...)`, which run first
         _refuse_filters(observer._handler.filters)
         for handler in observer.handlers:
             callback = handler.callback
@@ -59,10 +49,6 @@ def _refuse_filters(filters: Iterable[Any] | None) -> None:
 
 
 def _refuse_scene(call: Any) -> None:
-    """
-    Refuse a scene whose handlers take clients: aiogram calls the handlers of a scene's actions, such as
-    `on.message.enter()`, from its own machinery, which no middleware of nuke-di reaches.
-    """
     if not isinstance(call, SceneHandlerWrapper):
         return
     for handler in _scene_handlers(call.scene.__scene_config__):
@@ -78,9 +64,6 @@ def _refuse_scene(call: Any) -> None:
 
 
 def _scene_handlers(config: Any) -> Iterator[Any]:
-    """
-    The handlers of a scene, then the callbacks of its actions.
-    """
     yield from (handler.handler for handler in config.handlers)
     for actions in config.actions.values():
         yield from (action.callback for action in actions.values())

@@ -1,6 +1,6 @@
 [project]
 name = "nuke-di"
-version = "3.0.4"
+version = "3.0.5"
 description = "Simplest type-hint based dependency injection for async Python projects"
 readme = "README.md"
 license = "MIT"
@@ -130,19 +130,17 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "N", "B", "A", "UP", "ASYNC", "S", "RUF"]
-# wemake-python-styleguide runs under flake8 (setup.cfg): without this, RUF102 flags its `# noqa: WPS...` codes as
-# invalid and `ruff --fix` removes them
-external = ["WPS"]
+select = ["E", "W", "F", "I", "N", "B", "A", "UP", "ASYNC", "S", "RUF", "PGH004"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S603"]
+"scripts/**" = ["S603"]
 "examples/**" = ["S101"]
-"benchmarks/**" = ["S101"]
+"benchmarks/**" = ["S101", "S603"]
 
 [tool.ruff.lint.flake8-bugbear]
-# FastMCP reads its markers from the defaults of a function's parameters only
-extend-immutable-calls = ["fastmcp.dependencies.Depends"]
+# FastMCP and taskiq read their dependency markers from parameter defaults
+extend-immutable-calls = ["fastmcp.dependencies.Depends", "taskiq.TaskiqDepends"]
 
 [tool.mypy]
 files = ["src", "tests", "scripts", "benchmarks", "examples"]

@@ -3,7 +3,6 @@ from types import MappingProxyType
 
 from nuke_di import Client
 
-# A server on stdio talks MCP over its stdout, so everything else goes to stderr
 BOOKS = MappingProxyType(
     {
         "fantasy": ("A Wizard of Earthsea", "The Hobbit", "The Name of the Wind"),
@@ -13,10 +12,6 @@ BOOKS = MappingProxyType(
 
 
 class Database(Client):
-    """
-    A stand-in for a database driver: the books of the shop, loaded on connect.
-    """
-
     async def connect(self) -> None:
         self.books = {genre: list(titles) for genre, titles in BOOKS.items()}
         print("database: connected", file=sys.stderr)

@@ -2,7 +2,6 @@ from collections.abc import Callable
 
 import pytest
 
-# The inner sessions load the plugin through its `pytest11` entry point, like any project that installs nuke-di
 INI = """
 [pytest]
 asyncio_mode = auto
@@ -131,3 +130,13 @@ def test_next_test_starts_clean(global_di: Dependencies) -> None:
 
     session.assert_outcomes(passed=2, errors=1)
     session.stdout.fnmatch_lines(["*a previous test left the global DI connected*"])
+
+
+def test_fixtures_show_descriptions_in_pytest_help(pytester: pytest.Pytester) -> None:
+    pytester.makeini(INI)
+    session = pytester.runpytest("--fixtures", "-p", "no:cacheprovider")
+    output = session.stdout.str()
+
+    assert session.ret == 0
+    assert "A fresh container for one test." in output
+    assert "The global `DI`, flushed before and after the test." in output

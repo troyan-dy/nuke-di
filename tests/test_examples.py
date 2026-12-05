@@ -1,11 +1,3 @@
-"""
-The examples in examples/ keep working: the tests of every example pass, and its programs run with the
-exit code and the key lines of output their README shows. Each program runs in a process of its own, from
-examples/, as its README tells a reader to run it. The examples on NATS run when a server listens on
-localhost:4222, as in CI; the web servers are left to the tests of their examples, since uvicorn is not
-installed.
-"""
-
 import os
 import signal
 import socket
@@ -17,14 +9,13 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
-from xml.etree import ElementTree
+from xml.parsers import expat
 
 import pytest
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 NAMES = sorted(path.parent.name for path in EXAMPLES.glob("*/__init__.py"))
 TIMEOUT = 60
-# What the examples and the library read from the environment: a test sets them, never whoever runs the tests
 CONFIGURATION = frozenset(
     (
         "DATABASE_URL",
@@ -45,7 +36,6 @@ CONFIGURATION = frozenset(
 
 
 def environment(**extra: str) -> dict[str, str]:
-    # Coverage of the outer run must not follow into the example processes either
     settings = os.environ.items()
     env = {name: setting for name, setting in settings if inherited(name)}
     env.update(PYTHONUNBUFFERED="1", **extra)
@@ -76,9 +66,22 @@ def test_every_example_is_listed() -> None:
     assert [name for name in NAMES if f"]({name}/)" not in index] == []
 
 
+def _testcase_classes(report: Path) -> list[str]:
+    classes: list[str] = []
+
+    def on_start(name: str, attrs: dict[str, str]) -> None:
+        if name == "testcase":
+            classes.append(attrs["classname"])
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = on_start
+    parser.Parse(report.read_bytes(), True)
+    return classes
+
+
 def test_example_tests_pass(tmp_path: Path) -> None:
     report = tmp_path / "examples.xml"
-    completed = subprocess.run(  # noqa: S603
+    completed = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *NAMES],
         cwd=EXAMPLES,
         env=environment(),
@@ -89,9 +92,7 @@ def test_example_tests_pass(tmp_path: Path) -> None:
     )
 
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    cases = ElementTree.parse(report).iter("testcase")  # noqa: S314 - written by the pytest process above
-    classes = (case.attrib["classname"] for case in cases)
-    tested = {name.split(".", 1)[0] for name in classes}
+    tested = {name.split(".", 1)[0] for name in _testcase_classes(report)}
     assert set(NAMES) <= tested
 
 
@@ -109,7 +110,7 @@ def run(
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     extra = env or {}
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, "-m", module, *args],
         cwd=EXAMPLES,
         env=environment(**extra),
@@ -121,7 +122,6 @@ def run(
     )
 
 
-# The tmp_path of a test is not known here, so the databases of these programs go to a directory of their own
 PROGRAMS = (
     Program("hello.main", output=("database: connected", "Hello, user-42!", "database: disconnected")),
     Program("plain_script.seed", env={"SQLITE_PATH": "{tmp}/seed.sqlite3"}, output=("seed: 5 customers in ",)),
@@ -184,9 +184,6 @@ PROGRAMS = (
 
 
 def in_tmp(env: dict[str, str], tmp_path: Path) -> dict[str, str]:
-    """
-    The variables of a program with {tmp} in their values made the tmp_path of the test.
-    """
     settings = env.items()
     return {name: setting.format(tmp=tmp_path) for name, setting in settings}
 
@@ -206,8 +203,6 @@ def test_program(program: Program, tmp_path: Path) -> None:
 
 
 class Running:
-    """A long-running example: its output is read as it comes, so a test can wait for a line."""
-
     def __init__(
         self,
         module: str,
@@ -215,7 +210,7 @@ class Running:
         env: dict[str, str] | None = None,
     ) -> None:
         extra = env or {}
-        self.process = subprocess.Popen(  # noqa: S603
+        self.process = subprocess.Popen(
             [sys.executable, "-m", module, *args],
             cwd=EXAMPLES,
             env=environment(**extra),
@@ -234,8 +229,6 @@ class Running:
     def wait_for(self, text: str) -> None:
         deadline = time.monotonic() + TIMEOUT
         while text not in self.output:
-            # The reader ends with the output of the process, so nothing more can come once it has ended;
-            # the output is read once more, as the last line may have come just before the end
             finished = not self._reader.is_alive()
             if text in self.output:
                 return

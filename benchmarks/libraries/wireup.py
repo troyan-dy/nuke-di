@@ -1,7 +1,3 @@
-"""
-wireup: the classes marked injectable, a container that builds them lazily, and an async one with a lifecycle.
-"""
-
 from collections.abc import Callable
 from functools import partial
 from typing import Any, Final
@@ -34,7 +30,6 @@ def warm(tree: Tree) -> Callable[[], object]:
 
 
 async def start(root: type[Client], gather: bool = False) -> Stop:
-    # Lazy as dishka
     injectables = [wireup.injectable(lifecycle(client_class)) for client_class in tree_of(root)]
     made = wireup.create_async_container(injectables=injectables)
     await warm_up_root(made, root, gather)

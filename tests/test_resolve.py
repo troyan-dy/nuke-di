@@ -1,5 +1,5 @@
 import sys
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, cast
 from unittest.mock import AsyncMock, call
 
 import pytest
@@ -32,9 +32,6 @@ class NewPublicClient(PublicClient):
 
 
 def awaits(cli: PublicClient, new_cli: NewPublicClient) -> dict[str, list[Any]]:
-    """
-    The awaits of every connect and disconnect mock of the two trees, keyed by the mock's place.
-    """
     return {
         "cli.connect": cli.connect.await_args_list,
         "cli.disconnect": cli.disconnect.await_args_list,
@@ -51,7 +48,6 @@ async def test_connecting() -> None:
     new_cli = dep.resolve(NewPublicClient)
 
     assert isinstance(cli, PublicClient) and isinstance(new_cli, NewPublicClient)
-    # resolving, not connecting
     assert awaits(cli, new_cli) == {
         "cli.connect": [],
         "cli.disconnect": [],
@@ -62,7 +58,6 @@ async def test_connecting() -> None:
     }
 
     async with dep:
-        # connecting
         assert awaits(cli, new_cli) == {
             "cli.connect": [call()],
             "cli.disconnect": [],
@@ -74,7 +69,6 @@ async def test_connecting() -> None:
 
         assert cli.inner is new_cli.inner
 
-    # disconnecting
     assert awaits(cli, new_cli) == {
         "cli.connect": [call()],
         "cli.disconnect": [call()],
@@ -108,10 +102,6 @@ def chain(
     name: str = "Link",
     bottom: type[Client] | None = None,
 ) -> list[type[Client]]:
-    """
-    `length` clients, each taking the one before it, the first one taking `bottom` if given: a tree `length` clients
-    deep.
-    """
     links: list[type[Client]] = []
     below = bottom
     for number in range(length):
@@ -146,9 +136,6 @@ ResolvePath: TypeAlias = list[type[Client]]
 
 
 def arrows(path: list[type[Client]]) -> str:
-    """
-    The names of the classes on `path`, joined the way an error message shows a resolve path.
-    """
     return " -> ".join(client_class.__name__ for client_class in path)
 
 
@@ -195,7 +182,6 @@ def test_failure_deep_in_a_chain_closes_every_frame(
 
     path = arrows([*reversed(links), bottom])
     assert str(excinfo.value) == message.format(path)
-    # Nothing of the chain was built, and no frame of it is left on the path
     assert (
         list(dep.clients.values()),
         dep.clients,
@@ -203,24 +189,18 @@ def test_failure_deep_in_a_chain_closes_every_frame(
         dep._resolving_set,
     ) == ([], {}, [], set())
 
-    # The next tree resolves from scratch: no stale cycle, and an error names its own path
     healthy = chain(1500, name="Healthy")
     assert isinstance(dep.resolve(healthy[-1]), healthy[-1])
     assert (len(dep.clients), dep._resolving) == (1500, [])
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Loop -> LoopLink -> Loop$"):
-        dep.resolve(Loop)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Loop)
 
 
 def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
-    """
-    A client's `__init__` that resolves on its own and swallows the failure: the failed tree's frames come off the
-    path, the frames of the outer resolve stay on it, and the outer resolve completes.
-    """
     dep = Dependencies()
     failing = chain(3, name="Bad", bottom=Unbuildable)
 
-    class Leaf(Client):
-        """The one client of the tree that resolves without failing."""
+    class Leaf(Client): ...
 
     class Swallower(Client):
         def __init__(self, leaf: Leaf) -> None:
@@ -243,11 +223,10 @@ def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
         "Circular dependency: Top -> Loop -> LoopLink -> Loop",
         "Unbuildable.__init__ raised ValueError (resolving Top -> Bad2 -> Bad1 -> Bad0 -> Unbuildable): no pool",
     ]
-    # The `__init__` runs with its consumer on the path, and each failure left it there
     assert top.swallower.paths == [[Top], [Top]]
     assert (dep._resolving, dep._resolving_set) == ([], set())
     assert list(dep.clients) == [Leaf, Swallower, Top]
     assert dep.clients[Top] is top
 
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Loop -> LoopLink -> Loop$"):
-        dep.resolve(Loop)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Loop)

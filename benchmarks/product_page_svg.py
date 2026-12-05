@@ -1,8 +1,3 @@
-"""
-How the picture of benchmarks/product_page.py is written: its style and its elements, light and dark, as the other
-pictures of docs/.
-"""
-
 from typing import Final
 
 STYLE: Final = """<style>
@@ -39,15 +34,10 @@ text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Ar
 .ratio { font-weight: 400; fill: var(--muted); }
 .grid { stroke: var(--grid); stroke-width: 1; }
 </style>"""
-# A cubic curve, level at both ends: its control points halfway across
 _CURVE: Final = "M{start[0]},{start[1]:.1f} C{middle},{start[1]:.1f} {middle},{end[1]:.1f} {end[0]},{end[1]:.1f}"
 
 
 def element(tag: str, text: str | None = None, /, **attributes: object) -> str:
-    """
-    An SVG element with `attributes` in their order, empty without `text`. A trailing underscore keeps a name off
-    the keywords of Python (`class_`), an underscore inside one is a dash (`text_anchor`).
-    """
     pairs = []
     for key, setting in attributes.items():
         name = key.rstrip("_").replace("_", "-")
@@ -59,10 +49,6 @@ def element(tag: str, text: str | None = None, /, **attributes: object) -> str:
 
 
 class Drawing:
-    """
-    The elements of a picture in the order they are drawn, each over the ones before it.
-    """
-
     def __init__(self) -> None:
         self.parts: list[str] = []
 
@@ -76,15 +62,9 @@ class Drawing:
         self.add(element("text", text, **attributes))
 
     def edge(self, start: tuple[float, float], end: tuple[float, float]) -> None:
-        """
-        A curve from the point `start` to the point `end`, level at both ends.
-        """
         middle = (start[0] + end[0]) / 2
         curve = _CURVE.format(start=start, end=end, middle=middle)
         self.add(element("path", class_="edge", d=curve))
 
     def svg(self) -> str:
-        """
-        The picture, one element a line.
-        """
         return "{}\n".format("\n".join(self.parts))

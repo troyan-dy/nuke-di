@@ -1,21 +1,9 @@
-"""
-The documentation for coding agents, generated from the pages: llms.txt (https://llmstxt.org), an index
-of the README and the guide, and llms-full.txt, the README and the guide in one file.
-
-    python scripts/llms.py          write llms.txt and llms-full.txt
-    python scripts/llms.py --check  fail when the checked-in files differ from what the pages give
-
-Only the standard library. tests/test_llms.py fails when the files drift from the pages. How a page is read is
-scripts/llms_pages.py.
-"""
-
 import sys
 from pathlib import Path
 from typing import Final
 
 from llms_pages import BLOB_URL, RAW_URL, README, ROOT, documentation, full_page, page_text, without_navigation
 
-# The guide in reading order; tests/test_llms.py fails when a page of docs/guide/ is missing here
 GUIDE: Final = (
     "clients",
     "container",
@@ -48,9 +36,7 @@ functions again after a flush or disconnect. Use `@entrypoint`
 for a module that takes no launch arguments. The application or framework owns process options, signals and
 background tasks."""
 
-# Every source, relative to the root: the README, then the guide
 SOURCES: Final = (README, *(f"docs/guide/{page}.md" for page in GUIDE))
-# The entries of the index beyond the documentation: the title, the path and what it is
 OPTIONAL: Final = (
     ("The whole documentation in one file", "llms-full.txt", "the README and the guide above, concatenated"),
     ("Agent Skill", "skills/nuke-di/SKILL.md", "the model, the recipes and what not to write, on one page"),
@@ -71,7 +57,6 @@ def full() -> str:
 
 def index() -> str:
     lines = without_navigation(README, page_text(README))
-    # The first line of the pitch
     summary = next(filter(None, lines[1:]))
     return "\n".join(
         [
@@ -94,9 +79,6 @@ def index() -> str:
 
 
 def _docs() -> list[str]:
-    """
-    The entries of the README and of every page of the guide, with the description the README gives a page.
-    """
     descriptions = documentation()
     docs = [_entry("README", README, "the pitch, the Quick start, the principles and two examples")]
     for source in SOURCES[1:]:
@@ -116,7 +98,6 @@ def outputs() -> dict[str, str]:
 
 
 def _stale(generated: dict[str, str]) -> list[str]:
-    """The files that differ from what the pages give, or are missing."""
     stale = []
     for name, text in generated.items():
         path = ROOT / name
@@ -125,7 +106,7 @@ def _stale(generated: dict[str, str]) -> list[str]:
     return stale
 
 
-def main(argv: list[str]) -> int:  # pragma: no cover - exercised by tests/test_llms.py through outputs()
+def main(argv: list[str]) -> int:
     generated = outputs()
     if argv == ["--check"]:
         stale = _stale(generated)
@@ -137,5 +118,5 @@ def main(argv: list[str]) -> int:  # pragma: no cover - exercised by tests/test_
     return 0
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

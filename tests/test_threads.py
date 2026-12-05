@@ -1,14 +1,10 @@
-"""
-The container resolves from several threads at once: one instance per singleton, no false cycles.
-"""
-
 import asyncio
 import sys
 import sysconfig
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -16,15 +12,11 @@ from nuke_di import Client, Dependencies
 from tests.sequences import repeated
 
 THREADS = 8
-# Long enough for every other thread to reach resolve() while the first one is still inside an `__init__`
 SLEEP = 0.01
+_IS_GIL_ENABLED: Final = "_is_gil_enabled"
 
 
 class Slow(Client):
-    """
-    A singleton whose `__init__` takes long enough for other threads to ask for it meanwhile.
-    """
-
     instances = 0
 
     def __init__(self) -> None:
@@ -53,9 +45,6 @@ class ConsumerC(Client):
 
 
 def run_threads(targets: list[Callable[[], Any]]) -> list[Any]:
-    """
-    Run every target in a thread of its own, started together; the outcomes in the order of `targets`.
-    """
     barrier = threading.Barrier(len(targets))
     outcomes: list[Any] = [None for _ in targets]
 
@@ -63,7 +52,7 @@ def run_threads(targets: list[Callable[[], Any]]) -> list[Any]:
         barrier.wait()
         try:
             outcomes[index] = target()
-        except BaseException as exc:  # the thread reports what it raised
+        except BaseException as exc:
             outcomes[index] = exc
 
     threads = [threading.Thread(target=run, args=numbered) for numbered in enumerate(targets)]
@@ -92,10 +81,6 @@ def test_threads_resolving_one_singleton_share_the_instance() -> None:
 
 
 def test_threads_resolving_different_trees_see_no_false_cycle() -> None:
-    """
-    `Shared` is being resolved by one thread while another asks for it: without the lock the second thread would
-    find it on the path of the first and report a cycle.
-    """
     deps = Dependencies()
 
     targets = [
@@ -133,10 +118,6 @@ def test_threads_injecting_share_the_instance() -> None:
 
 
 def test_client_resolving_on_its_own_reenters_the_lock() -> None:
-    """
-    A client's `__init__` that calls `inject()` or `resolve()` on the same container runs while that container is
-    resolving it, in the same thread: the lock lets it in.
-    """
     deps = Dependencies()
 
     class Reentrant(Client):
@@ -159,9 +140,6 @@ def test_client_resolving_on_its_own_reenters_the_lock() -> None:
 
 
 def test_override_block_does_not_hold_the_lock() -> None:
-    """
-    The user's code runs inside the block, so another thread resolves from the container meanwhile.
-    """
     deps = Dependencies()
     resolved: list[ConsumerA] = []
 
@@ -191,7 +169,6 @@ def test_override_blocks_on_different_containers_are_independent() -> None:
     outcomes = run_threads(targets)
 
     assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
-    # No instance was made and neither container registered a client
     assert (Slow.instances, first.clients, second.clients) == (0, {}, {})
 
 
@@ -216,7 +193,6 @@ def test_flush_from_a_thread_is_serialized_with_resolve() -> None:
     )
 
     assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
-    # Whatever the order, every registered client is a complete tree
     clients = deps.clients
     for client in clients.values():
         if isinstance(client, ConsumerA | ConsumerB):
@@ -225,10 +201,6 @@ def test_flush_from_a_thread_is_serialized_with_resolve() -> None:
 
 
 async def test_connect_waits_for_a_resolve_in_flight() -> None:
-    """
-    connect() flips `connected` and takes its snapshot under the lock: a thread inside resolve() finishes first and
-    its clients are connected, instead of being appended after the snapshot and left out.
-    """
     deps = Dependencies()
     started = threading.Event()
 
@@ -249,10 +221,6 @@ async def test_connect_waits_for_a_resolve_in_flight() -> None:
 
 
 def test_resolve_refused_when_connect_flips_the_flag_while_it_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    The race itself: resolve() passed its first check, then connect() took the lock and flipped `connected`
-    before resolve() got it. Played deterministically by a lock that flips the flag as it is acquired.
-    """
     deps = Dependencies()
     lock = deps._lock
 
@@ -285,6 +253,5 @@ async def test_resolve_after_a_concurrent_connect_is_refused() -> None:
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="a build with the GIL")
 def test_the_gil_is_off_on_a_free_threaded_build() -> None:
-    # The free-threaded CI job runs with PYTHON_GIL=0: the threads of this module really run in parallel there
-    # 3.13+: mypy and pyright check against 3.11
-    assert not sys._is_gil_enabled()  # type: ignore[attr-defined, unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]
+    is_gil_enabled: Callable[[], bool] = getattr(sys, _IS_GIL_ENABLED)
+    assert not is_gil_enabled()

@@ -35,7 +35,7 @@ async def test_hanging_connect_times_out() -> None:
 
 
 def test_publish_resolves(di: Dependencies) -> None:
-    di.inject(publish)  # the wiring is fine and connects nothing: Kafka fails only in connect()
+    di.inject(publish)
 
 
 @pytest.mark.parametrize(

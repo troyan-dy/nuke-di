@@ -1,7 +1,9 @@
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
@@ -9,17 +11,17 @@ from nuke_di import Client, ConnectError, Dependencies, DependenciesSettings
 from tests.sequences import single
 from tests.test_resolve import chain
 
-# The bound on a disconnect() the deadline cuts short: well under the timeouts that would run in turn without it
 WITHIN_DEADLINE = 0.5
 
 
 class Probe:
-    """
-    Records the lifecycle calls of the clients below and the peak number of calls running at once.
-    """
-
     def __init__(self) -> None:
         self.events: list[str] = []
+        self.running = 0
+        self.peak = 0
+
+    def reset(self) -> None:
+        self.events = []
         self.running = 0
         self.peak = 0
 
@@ -44,7 +46,7 @@ probe = Probe()
 
 @pytest.fixture(autouse=True)
 def reset_probe() -> Iterator[None]:
-    probe.__init__()  # type: ignore[misc]
+    probe.reset()
     yield
 
 
@@ -56,12 +58,10 @@ class Tracked(Client):
         await probe.run(f"disconnect:{type(self).__name__}")
 
 
-class Postgres(Tracked):
-    """A database, the dependency the other tracked clients share."""
+class Postgres(Tracked): ...
 
 
-class Redis(Tracked):
-    """A cache that depends on nothing, independent of Postgres."""
+class Redis(Tracked): ...
 
 
 class Payments(Tracked):
@@ -86,7 +86,6 @@ async def test_independent_clients_connect_concurrently() -> None:
 
 async def test_dependency_connects_before_consumer() -> None:
     dep = Dependencies()
-    # diamond: Checkout depends on Postgres both directly and through Payments
     dep.resolve(Checkout)
 
     async with dep:
@@ -116,8 +115,7 @@ async def test_independent_clients_disconnect_concurrently() -> None:
     assert probe.peak == 2
 
 
-class Mocked(Client):
-    """A client the test replaces with a mock, which has nothing to connect."""
+class Mocked(Client): ...
 
 
 class UsesMock(Tracked):
@@ -166,16 +164,15 @@ async def test_failure_cancels_the_clients_still_connecting() -> None:
 
     assert isinstance(exc_info.value.__cause__, RuntimeError)
     assert Slow.cancelled
-    # its consumer never starts
     assert not probe.events
 
 
 class Signals:
-    """
-    Couples clients of unrelated branches, so a barrier between them deadlocks instead of passing by luck.
-    """
-
     def __init__(self) -> None:
+        self.consumer_connected = asyncio.Event()
+        self.kafka_disconnected = asyncio.Event()
+
+    def reset(self) -> None:
         self.consumer_connected = asyncio.Event()
         self.kafka_disconnected = asyncio.Event()
 
@@ -185,12 +182,11 @@ signals = Signals()
 
 @pytest.fixture(autouse=True)
 def reset_signals() -> None:
-    signals.__init__()  # type: ignore[misc]
+    signals.reset()
 
 
 class Database(Client):
     async def connect(self) -> None:
-        # Slow: connects only after Consumer, which does not need it
         await signals.consumer_connected.wait()
 
 
@@ -204,7 +200,6 @@ class Repository(Client):
         self.db = db
 
     async def disconnect(self) -> None:
-        # Slow: disconnects only after Kafka, which does not wait for it
         await signals.kafka_disconnected.wait()
 
 
@@ -333,7 +328,6 @@ async def test_progress_in_the_client_records(caplog: pytest.LogCaptureFixture) 
         ...
 
     messages = [record.getMessage() for record in caplog.records if " client " in record.getMessage()]
-    # The durations differ from run to run: a record that has one is compared up to its " in 0.0"
     prefixes = [re.sub(r" in 0\.0.*", " in 0.0", message) for message in messages]
     assert prefixes == [
         "Connecting client Postgres (0/3 connected)",
@@ -355,10 +349,6 @@ async def test_progress_in_the_client_records(caplog: pytest.LogCaptureFixture) 
 
 
 class CancelsItself(Client):
-    """
-    Ends its connect() in a CancelledError of its own, as a client re-raising the cancellation of a task it awaited.
-    """
-
     async def connect(self) -> None:
         raise asyncio.CancelledError
 
@@ -369,7 +359,6 @@ class AfterCancelled(Tracked):
 
 
 async def test_client_cancelling_its_own_connect_fails_the_connect() -> None:
-    # Its consumers would wait for it forever
     dep = Dependencies()
     dep.resolve(AfterCancelled)
 
@@ -434,7 +423,6 @@ async def test_deadline_bounds_a_chain_of_hung_disconnects(caplog: pytest.LogCap
     with caplog.at_level(logging.ERROR, logger="nuke_di"):
         await dep.disconnect()
 
-    # Not 0.6: the timeout of each of the three clients in turn
     assert loop.time() - started < WITHIN_DEADLINE
     assert "disconnect:HangingBottom:start" not in probe.events
     errors = [
@@ -462,7 +450,6 @@ async def test_zero_deadline_skips_every_client(caplog: pytest.LogCaptureFixture
     )
     assert dep.connected is False
 
-    # Nothing is kept for the next cycle
     await dep.connect()
     await dep.disconnect()
 
@@ -535,14 +522,12 @@ async def test_deadline_longer_than_the_chain_of_timeouts_cuts_nothing(caplog: p
         async with asyncio.timeout(1):
             await dep.disconnect()
 
-    # Each client timed out on its own, in turn
     assert probe.before("disconnect:HangingTop", "disconnect:HangingMiddle")
     assert probe.before("disconnect:HangingMiddle", "disconnect:HangingBottom")
     assert "DISCONNECT_DEADLINE_SECONDS" not in caplog.text
 
 
 async def test_cancellation_before_the_deadline_still_propagates(caplog: pytest.LogCaptureFixture) -> None:
-    # The deadline is the bound in force, and the cancellation of disconnect() is not taken for it running out
     dep = Dependencies(settings=DependenciesSettings(disconnect_timeout=10, disconnect_deadline=5))
     dep.resolve(HangsOnDisconnect)
     await dep.connect()
@@ -566,7 +551,6 @@ class OutlivesItsTimeout(Tracked):
         try:
             await asyncio.sleep(10)
         except asyncio.CancelledError:
-            # Swallows the cancellation of its timeout and goes on, until disconnect() itself is cancelled
             await asyncio.sleep(10)
 
 
@@ -590,10 +574,6 @@ async def test_cancellation_after_the_deadline_still_reports_the_skipped_clients
 
 
 class SlowToStop(Tracked):
-    """
-    Resolved second, disconnects slowest: Postgres waiting for its first consumer only would stop under it.
-    """
-
     def __init__(self, pg: Postgres) -> None:
         self.pg = pg
 
@@ -627,7 +607,6 @@ class SlowToStart(Client):
 
 
 class NeedsBoth(Tracked):
-    # The slow dependency second: a client waiting for its first dependency only would start under it
     def __init__(self, pg: Postgres, slow: SlowToStart) -> None:
         self.slow = slow
         self.pg = pg
@@ -660,3 +639,60 @@ async def test_cancelled_connect_cancels_the_clients_waiting_for_dependencies() 
 
     assert dep.connected is False
     assert "connect:Waits:start" not in probe.events
+
+
+@contextlib.contextmanager
+def _counted_tasks() -> Iterator[list[int]]:
+    loop = asyncio.get_running_loop()
+    created: list[int] = []
+    original_factory = loop.get_task_factory()
+
+    def count_tasks(
+        running_loop: asyncio.AbstractEventLoop,
+        coro: Any,
+        **kwargs: Any,
+    ) -> asyncio.Task[Any]:
+        created.append(1)
+        return asyncio.Task(coro, loop=running_loop, **kwargs)
+
+    loop.set_task_factory(count_tasks)
+    try:
+        yield created
+    finally:
+        loop.set_task_factory(original_factory)
+
+
+async def test_connect_spawns_one_task_per_client_and_deduplicates_edges() -> None:
+    log: list[str] = []
+
+    class Leaf(Client):
+        async def connect(self) -> None:
+            log.append("connect:Leaf")
+
+        async def disconnect(self) -> None:
+            log.append("disconnect:Leaf")
+
+    class Twin(Client):
+        def __init__(self, first: Leaf, second: Leaf) -> None:
+            self.first = first
+            self.second = second
+
+        async def connect(self) -> None:
+            log.append("connect:Twin")
+
+        async def disconnect(self) -> None:
+            log.append("disconnect:Twin")
+
+    class Failing(Client):
+        async def connect(self) -> None:
+            raise RuntimeError("boom")
+
+    dep = Dependencies()
+    dep.resolve(Twin)
+    dep.resolve(Failing)
+
+    with _counted_tasks() as created, pytest.raises(ConnectError, match="Failing"):
+        await dep.connect()
+
+    assert log == ["connect:Leaf", "connect:Twin", "disconnect:Twin", "disconnect:Leaf"]
+    assert len(created) == 5

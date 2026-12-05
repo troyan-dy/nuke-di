@@ -1,22 +1,17 @@
-"""
-The container connected for the time an app runs, with the clients its handlers take.
-"""
-
 import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Final
 
 from nuke_di._integration.binding import Binding
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
 
+_MARK_ATTR: Final = "__nuke_di__"
+
 
 @asynccontextmanager
 async def running(container: Dependencies, bindings: list[Binding]) -> AsyncIterator[None]:
-    """
-    Resolve the clients of `bindings` and connect `container` for the time an app runs.
-    """
     _refuse_busy(container, bindings)
     await _start(container, bindings)
     try:
@@ -30,30 +25,23 @@ def wrap_lifespan(
     container: Dependencies,
     bindings: Callable[[], list[Binding]],
 ) -> Callable[..., Any]:
-    """
-    A lifespan that runs `original` inside `container`, connected with the clients `bindings()` finds on
-    startup; refuses an app set up already.
-    """
-    if getattr(original, "__nuke_di__", False):
+    if getattr(original, _MARK_ATTR, False):
         raise TypeError("setup() was already called for this app")
 
     @asynccontextmanager
     async def wrapper(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
-        # The app's own lifespan runs inside, so its startup and shutdown code can use the clients
         async with running(container, bindings()), original(*args, **kwargs) as state:
             yield state
 
-    wrapper.__nuke_di__ = True  # type: ignore[attr-defined]
+    setattr(wrapper, _MARK_ATTR, True)
     return wrapper
 
 
 def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
     if container.connected:
-        # E.g. by another app on the same container; its clients are left as they are
         raise RuntimeError("nuke-di clients failed to start: the container is already connected")
     busy = next((binding for binding in bindings if binding.instance is not None), None)
     if busy is not None:
-        # A function bound once, shared with an app that runs: filling it would hand that app our clients
         raise RuntimeError(
             f"nuke-di clients failed to start: {sname(busy.client_class)} is filled for another app that is running; "
             f"apps that share a handler function run one at a time"
@@ -65,7 +53,6 @@ async def _start(container: Dependencies, bindings: list[Binding]) -> None:
         await _connect(container, bindings)
     except BaseException as exc:
         _forget(bindings)
-        # A failed connect() has already flushed the container, a failed resolution has not.
         container.flush()
         if isinstance(exc, SystemExit):
             raise RuntimeError(f"nuke-di clients failed to start: {exc}") from exc

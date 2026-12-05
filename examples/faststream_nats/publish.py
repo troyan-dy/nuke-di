@@ -10,18 +10,11 @@ from faststream_nats.messages import Order
 
 
 class Nats(Client):
-    """
-    A NATS connection that only publishes: a third-party object wrapped as a client. The servers are read in
-    __init__, the broker is made and connected in connect().
-    """
-
     def __init__(self) -> None:
         self.servers = os.environ.get("NATS_URL", "nats://localhost:4222")
         self._broker: NatsBroker | None = None
 
     async def connect(self) -> None:
-        # A one-off publisher needs no reconnects: one more attempt, then a NATS that is down fails the job,
-        # instead of nats-py trying 60 times until CONNECT_TIMEOUT_SECONDS
         broker = NatsBroker(self.servers, max_reconnect_attempts=1)
         await broker.connect()
         self._broker = broker
@@ -40,7 +33,6 @@ class Nats(Client):
 
 
 async def publish(nats: Nats, count: int, customer_id: int) -> None:
-    """Send test orders to the faststream_nats.orders subject."""
     for order_id in range(1, count + 1):
         await nats.send_order(Order(order_id=order_id, amount=Decimal("9.99")), customer_id)
         print(f"published order {order_id}")

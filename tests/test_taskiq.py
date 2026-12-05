@@ -1,11 +1,10 @@
-# String annotations on purpose: every task below goes through evaluating them
 from __future__ import annotations
 
 import asyncio
 import inspect
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import pytest
 from fastapi import Depends as FastAPIDepends
@@ -30,8 +29,6 @@ from tests.integration_contract.check import check
 
 events: list[str] = []
 
-# taskiq 0.11.0, the lowest supported, has an InMemoryBroker that neither waits for its tasks on shutdown nor shuts
-# down its middlewares and result backend
 old_in_memory = pytest.mark.skipif(
     not hasattr(InMemoryBroker, "wait_all"), reason="the InMemoryBroker of this taskiq has no wait_all()"
 )
@@ -75,10 +72,6 @@ class Broken(Client):
 
 
 class QueueBroker(AsyncBroker):
-    """
-    A broker of a real deployment in miniature: a client process kicks into a queue, a worker process listens.
-    """
-
     def __init__(self) -> None:
         super().__init__()
         self.messages: list[bytes] = []
@@ -99,7 +92,6 @@ def make_broker(deps: Dependencies) -> InMemoryBroker:
 
 @asynccontextmanager
 async def started(broker: AsyncBroker) -> AsyncIterator[None]:
-    # Not `async with broker`, which taskiq 0.11 lacks
     await broker.startup()
     try:
         yield
@@ -115,23 +107,16 @@ async def task_result(task: Any, *args: Any) -> Any:
 
 @contextmanager
 def forgetting(shared: Any) -> Iterator[None]:
-    """
-    Forget the shared task `shared`, and the default broker of the shared tasks, on exit.
-    """
     try:
         yield
     finally:
         AsyncBroker.global_task_registry.pop(shared.task_name)
-        async_shared_broker.default_broker(None)  # type: ignore[arg-type]
+        async_shared_broker.default_broker(cast(Any, None))
 
 
 def listen_arguments(receiver: Receiver) -> list[asyncio.Event]:
-    # taskiq 0.11 listens without a finish event; either way it stops when the queue runs out
     takes_finish = "finish_event" in inspect.signature(receiver.listen).parameters
     return [asyncio.Event()] if takes_finish else []
-
-
-# --- tasks -----------------------------------------------------------------------------------------------
 
 
 async def send_report(user_id: int, users: UserService) -> str:
@@ -206,7 +191,6 @@ def sync_report(user_id: int, db: Database) -> str:
 
 
 async def test_sync_task_gets_client() -> None:
-    # taskiq resolves the dependencies in the event loop and runs a sync task in its executor
     broker = make_broker(Dependencies())
     task = broker.task(sync_report)
 
@@ -221,19 +205,19 @@ async def test_task_parameters_are_still_parsed() -> None:
     task = broker.task(send_report)
 
     async with started(broker):
-        # taskiq casts the argument to the annotation, the client argument is left to the container
         events.append(await task_result(task, "4"))
 
     assert events[1] == "Hello, user-4!"
 
 
-async def report_typed(user_id: int, users: UserService = TaskiqDepends()) -> str:  # noqa: B008, WPS404
+TASKIQ_DEPENDS: Any = TaskiqDepends()
+
+
+async def report_typed(user_id: int, users: UserService = TASKIQ_DEPENDS) -> str:
     return await users.greet(user_id)
 
 
 async def test_client_with_a_default_for_type_checkers() -> None:
-    # taskiq types `.kiq()` with the task's signature: a default lets a type checker accept a call without the
-    # client, which still comes from the container
     broker = make_broker(Dependencies())
     task = broker.task(report_typed)
 
@@ -252,9 +236,6 @@ async def test_task_stays_callable_directly() -> None:
     assert await task(1, UserService(FakeDatabase())) == "Hello, alice!"
 
 
-# --- dependencies ----------------------------------------------------------------------------------------
-
-
 async def current_user(user_id: int, db: Database) -> str:
     return await db.fetch_user(user_id)
 
@@ -268,9 +249,11 @@ async def opened(db: Database) -> AsyncGenerator[str, None]:
 async def test_dependency_function_takes_client() -> None:
     broker = make_broker(Dependencies())
 
+    opened_depends: Any = TaskiqDepends(opened)
+
     async def report(
         user: Annotated[str, TaskiqDepends(current_user, kwargs={"user_id": 7})],
-        session: str = TaskiqDepends(opened),  # noqa: WPS404
+        session: str = opened_depends,
     ) -> str:
         return f"{user} in {session}"
 
@@ -298,15 +281,13 @@ async def audit_auth(auth: Annotated[Auth, TaskiqDepends()]) -> None: ...
 async def audit_users(users: Annotated[UserService, TaskiqDepends()]) -> None: ...
 
 
-async def audit_nested(user: Annotated[str, TaskiqDepends(current_user)], auth: Auth = TaskiqDepends()) -> None:  # noqa: B008, WPS404
-    ...
+async def audit_nested(user: Annotated[str, TaskiqDepends(current_user)], auth: Auth = TASKIQ_DEPENDS) -> None: ...
 
 
 @pytest.mark.parametrize(
     ("task", "class_name"), [(audit_auth, "Auth"), (audit_users, "UserService"), (audit_nested, "Auth")]
 )
 def test_dependency_class_with_clients_is_refused(task: Callable[..., Any], class_name: str) -> None:
-    # taskiq builds a dependency class from its own __init__, which nuke-di does not rewrite: the task would fail
     broker = make_broker(Dependencies())
 
     with pytest.raises(TypeError, match=rf"{class_name} takes clients in __init__ and is a taskiq dependency"):
@@ -343,7 +324,10 @@ async def test_dependency_class_takes_clients_through_a_function() -> None:
     assert events[1] == "user-4"
 
 
-async def unreadable(missing: Undefined) -> None: ...  # type: ignore[name-defined]  # noqa: F821
+async def unreadable(missing: Any) -> None: ...
+
+
+unreadable.__annotations__["missing"] = "Undefined"
 
 
 class Constant:
@@ -360,7 +344,6 @@ async def mixed(
 
 
 def test_dependencies_nuke_di_cannot_read_are_left_to_taskiq() -> None:
-    # A dependency used twice, one with a hint that does not evaluate, a callable object: registered as they are
     broker = make_broker(Dependencies())
 
     broker.task("mixed")(mixed)
@@ -388,8 +371,7 @@ def test_function_bound_to_fastapi_is_not_registered() -> None:
     assert broker.find_task("fastapi-shared") is None
 
 
-class Session(Client):
-    """A client shared by arguments of the same type."""
+class Session(Client): ...
 
 
 async def two_sessions(first: Session, second: Session) -> bool:
@@ -402,9 +384,6 @@ async def test_arguments_of_the_same_type_share_a_client() -> None:
 
     async with started(broker):
         assert await task_result(task) is True
-
-
-# --- lifecycle -------------------------------------------------------------------------------------------
 
 
 async def test_not_connected_without_startup() -> None:
@@ -441,7 +420,6 @@ async def test_failed_connect_fails_the_startup() -> None:
 
     assert not deps.connected
     assert not deps.clients
-    # A worker shuts the broker down after a failed start; nothing is left to disconnect
     await broker.shutdown()
 
 
@@ -529,7 +507,6 @@ async def slow_task(slow: Slow) -> None:
 
 @old_in_memory
 async def test_shutdown_waits_for_tasks_in_flight() -> None:
-    # An InMemoryBroker runs a kicked task in the background; its shutdown alone would not wait for it
     broker = make_broker(Dependencies())
     task: Any = broker.task(slow_task)
 
@@ -565,7 +542,6 @@ async def test_startup_twice() -> None:
 
 
 async def test_container_connected_by_another_app() -> None:
-    # An InMemoryBroker started inside an app that runs the same container, e.g. in its tests
     deps = Dependencies()
     broker = make_broker(deps)
     broker.task(send_report)
@@ -575,19 +551,15 @@ async def test_container_connected_by_another_app() -> None:
             await broker.startup()
 
 
-# --- worker and client processes -------------------------------------------------------------------------
-
-
 async def report_in_worker(user_id: int, users: UserService) -> None:
     events.append(await users.greet(user_id))
 
 
 async def test_worker_process() -> None:
-    # What `taskiq worker` does: the tasks are imported, the receiver reads their signatures, then it starts
     deps = Dependencies()
     broker = QueueBroker()
     setup(broker, deps)
-    task: Any = broker.task(report_in_worker)  # `.kiq()` is typed with the clients, see below
+    task: Any = broker.task(report_in_worker)
     await task.kiq(5)
 
     broker.is_worker_process = True
@@ -620,7 +592,6 @@ async def shared_report(user_id: int, users: UserService) -> None:
 
 @pytest.mark.parametrize("order", ["before the broker", "before setup", "after setup"])
 async def test_shared_task_on_an_in_memory_broker(order: str) -> None:
-    # An InMemoryBroker reads the shared tasks there are when it is made, and the others on their first run
     shared: Any = None
     if order == "before the broker":
         shared = async_shared_broker.task(shared_report)
@@ -640,7 +611,6 @@ async def test_shared_task_on_an_in_memory_broker(order: str) -> None:
 
 
 async def test_shared_task_in_a_worker_process() -> None:
-    # `taskiq worker` imports the task modules, then builds the receiver: a shared task declared before setup()
     deps = Dependencies()
     shared: Any = async_shared_broker.task(shared_report)
     with forgetting(shared):
@@ -661,9 +631,6 @@ def test_setup_twice() -> None:
 
     with pytest.raises(TypeError, match=r"setup\(\) was already called for this broker"):
         setup(broker)
-
-
-# --- the contract ----------------------------------------------------------------------------------------
 
 
 def contract_app(container: Dependencies, handler: Callable[..., Any]) -> InMemoryBroker:

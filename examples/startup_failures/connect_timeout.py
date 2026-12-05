@@ -6,11 +6,11 @@ from startup_failures.clients import Reports
 
 
 async def main() -> None:
-    deps = Dependencies()  # reads CONNECT_TIMEOUT_SECONDS, 30 by default
+    deps = Dependencies()
     deps.resolve(Reports)
     try:
         await deps.connect()
-    except ConnectTimeoutError as exc:  # a ConnectError too
+    except ConnectTimeoutError as exc:
         print(f"{type(exc).__name__}: {exc}")
         print(f"__cause__: {exc.__cause__!r}")
 

@@ -28,12 +28,11 @@ async def stats(message: Message, users: UserService) -> None:
 
 dp = Dispatcher()
 dp.include_router(router)
-setup(dp)  # clients connect before the startup handlers, disconnect after the shutdown handlers
+setup(dp)
 
 
 @dp.startup()
 async def announce(bot: Bot, users: UserService) -> None:
-    # A startup handler takes clients too, connected already
     stats = await users.stats()
     print(f"startup: bot {bot.id}, {stats}")
 

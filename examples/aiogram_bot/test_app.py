@@ -19,9 +19,6 @@ class FakeDatabase(Database):
 
 @asynccontextmanager
 async def started(bot: Bot) -> AsyncIterator[None]:
-    """
-    The dispatcher started for `bot` as start_polling() starts it, and shut down after the block.
-    """
     await dp.emit_startup(bot=bot)
     try:
         yield
@@ -32,7 +29,6 @@ async def started(bot: Bot) -> AsyncIterator[None]:
 async def test_start_greets_through_the_replaced_database() -> None:
     telegram = FakeTelegram(dp, [])
     bot = Bot("42:TEST", session=telegram)
-    # Replaced before the startup, which resolves the clients; a Replacement is never connected
     with DI.override(Database, FakeDatabase()):
         async with started(bot):
             await dp.feed_update(bot, message("/start", first_name="Tester"))

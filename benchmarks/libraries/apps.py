@@ -1,7 +1,3 @@
-"""
-FastAPI: one handler per library, each taking one client through the library's integration.
-"""
-
 import sys
 from typing import Final
 
@@ -16,14 +12,10 @@ from wireup.integration.fastapi import setup as wireup_setup
 from nuke_di import Client
 from nuke_di.fastapi import setup as nuke_di_setup
 
-# What every handler returns
 _OK_KEY: Final = "ok"
 
 
-class Database(Client):
-    """
-    The no-op client every handler takes.
-    """
+class Database(Client): ...
 
 
 nuke_di_app = FastAPI()
@@ -66,11 +58,13 @@ class DependencyInjectorContainer(containers.DeclarativeContainer):
 dependency_injector_app = FastAPI()
 
 
+_PROVIDED_DB = Depends(Provide[DependencyInjectorContainer.db])
+
+
 @dependency_injector_app.get("/")
 @inject
 async def dependency_injector_handler(
-    # dependency-injector's documented FastAPI wiring, compared as written
-    db: Database = Depends(Provide[DependencyInjectorContainer.db]),  # noqa: B008, WPS404
+    db: Database = _PROVIDED_DB,
 ) -> dict[str, bool]:
     return {_OK_KEY: True}
 

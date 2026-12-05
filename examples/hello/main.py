@@ -28,9 +28,9 @@ async def handler(user_id: int, users: UserService) -> str:
 
 
 async def main() -> None:
-    injected = DI.inject(handler)  # resolves UserService -> Database
+    injected = DI.inject(handler)
     user_id = 42
-    async with DI:  # connect() every client, disconnect() on exit
+    async with DI:
         print(await injected(user_id))
 
 

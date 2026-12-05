@@ -1,8 +1,3 @@
-"""
-The machinery behind `Dependencies` of `nuke_di.core`: resolution, the connect and disconnect runs, the Replacements
-and the messages. Nothing here is API: the functions take the container and work on its private fields.
-"""
-
 from nuke_di._container.connect import Connect, already_connected
 from nuke_di._container.disconnect import disconnect_all
 from nuke_di._container.hints import not_a_client, resolve_refused

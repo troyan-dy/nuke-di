@@ -1,13 +1,8 @@
-"""
-The services of the application of suite/infrastructure.py, up to its root, Api.
-"""
-
 from typing import Final
 
 from suite.infrastructure import Kafka, Postgres, Redis, Sleeper
 
 APPLICATION: Final = "application: 8 clients, connect() of 1\u201360 ms"
-# The clients of the application, the N of its rows
 APPLICATION_SIZE: Final = 8
 
 

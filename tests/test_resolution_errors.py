@@ -1,10 +1,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypeAlias, cast
 
 import pytest
 
 from nuke_di import CircularDependencyError, Client, Dependencies, InvalidSignatureError
+
+_MaybeText: TypeAlias = str | None
 
 
 class Chicken(Client):
@@ -22,8 +24,7 @@ class Nest(Client):
         self.chicken = chicken
 
 
-class Database(Client):
-    """A client with nothing to connect."""
+class Database(Client): ...
 
 
 class Repository(Protocol):
@@ -95,8 +96,11 @@ class Checkout(Client):
 
 
 class NoHint(Client):
-    def __init__(self, db) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, db: object) -> None:
         self.db = db
+
+
+NoHint.__init__.__annotations__ = {"return": None}
 
 
 class OptionalClient(Client):
@@ -110,11 +114,14 @@ class PositionalOnly(Client):
 
 
 class WithDefaults(Client):
-    def __init__(self, db: Database, retries: int = 3, label="main", cache: str | None = None) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, db: Database, retries: int = 3, label: str = "main", cache: _MaybeText = None) -> None:
         self.db = db
         self.retries = retries
         self.label = label
         self.cache = cache
+
+
+WithDefaults.__init__.__annotations__.pop("label")
 
 
 class Variadic(Client):
@@ -133,7 +140,7 @@ async def handler(checkout: Checkout) -> None: ...
 
 def test_cycle_names_the_path() -> None:
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Nest -> Chicken -> Egg -> Chicken$"):
-        Dependencies().resolve(Nest)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Nest)
 
 
 def test_cycle_is_an_invalid_signature() -> None:
@@ -146,35 +153,34 @@ def test_non_client_argument_names_type_and_path() -> None:
         r"\(resolving Checkout -> UsesRepository\)$"
     )
     with pytest.raises(InvalidSignatureError, match=expected):
-        Dependencies().resolve(Checkout)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Checkout)
 
 
 def test_path_starts_at_injected_function() -> None:
     with pytest.raises(InvalidSignatureError, match=r"\(resolving handler -> Checkout -> UsesRepository\)$"):
-        Dependencies().inject(handler)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).inject(handler)
 
 
 def test_argument_without_type_hint() -> None:
     expected = r'^Argument "db" of "NoHint.__init__" has no type hint \(resolving NoHint\)$'
     with pytest.raises(InvalidSignatureError, match=expected):
-        Dependencies().resolve(NoHint)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(NoHint)
 
 
 def test_optional_client() -> None:
     expected = r'^Argument "db" of "OptionalClient.__init__" is Database \| None, a client cannot be optional'
     with pytest.raises(InvalidSignatureError, match=expected):
-        Dependencies().resolve(OptionalClient)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(OptionalClient)
 
 
 def test_positional_only_client() -> None:
     with pytest.raises(InvalidSignatureError, match=r'^Argument "db" of "PositionalOnly.__init__" is positional-only'):
-        Dependencies().resolve(PositionalOnly)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(PositionalOnly)
 
 
 def test_unresolvable_forward_reference() -> None:
     def make() -> type[Client]:
-        class Local(Client):
-            """A client local to make(), which a forward reference cannot reach."""
+        class Local(Client): ...
 
         class Uses(Client):
             def __init__(self, local: "Local") -> None:
@@ -207,15 +213,15 @@ def test_dataclass_client() -> None:
 def test_failed_resolution_leaves_no_stale_path() -> None:
     dep = Dependencies()
     with pytest.raises(InvalidSignatureError):
-        dep.resolve(Checkout)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Checkout)
 
     with pytest.raises(InvalidSignatureError, match=r"\(resolving NoHint\)$"):
-        dep.resolve(NoHint)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(NoHint)
 
 
 def test_generic_argument_is_named_in_full() -> None:
     with pytest.raises(InvalidSignatureError, match=r'^Argument "sizes" of "Batches.__init__" is list\[int\], which'):
-        Dependencies().resolve(Batches)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Batches)
 
 
 @pytest.mark.parametrize(
@@ -234,15 +240,15 @@ def test_type_is_named_without_module(client_class: type[Client], name: str) -> 
 
 
 def test_inject_wraps_unresolvable_forward_reference() -> None:
-    async def handler(feed: "Missing") -> None:  # type: ignore[name-defined]  # noqa: F821
-        ...
+    async def handler(feed: Any) -> None: ...
+
+    handler.__annotations__["feed"] = "Missing"
 
     with pytest.raises(InvalidSignatureError, match=r'^Cannot evaluate the type hints of "handler": name \'Missing\''):
         Dependencies().inject(handler)
 
 
 def test_inject_class_is_not_part_of_a_cycle() -> None:
-    # inject() reads the class annotations, Feed depends on Handler through __init__: no cycle
     injected = Dependencies().inject(Handler)
 
     assert isinstance(injected().clients["feed"].handler, Handler)
@@ -250,7 +256,7 @@ def test_inject_class_is_not_part_of_a_cycle() -> None:
 
 def test_callable_and_empty_tuple_are_named_as_written() -> None:
     with pytest.raises(InvalidSignatureError, match=r" is Callable\[\[int\], str\], which"):
-        Dependencies().resolve(Callbacks)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Callbacks)
 
     class AnyCallback(Client):
         def __init__(self, on_any: Callable[..., int]) -> None:
@@ -261,9 +267,9 @@ def test_callable_and_empty_tuple_are_named_as_written() -> None:
             self.empty = empty
 
     with pytest.raises(InvalidSignatureError, match=r" is Callable\[\.\.\., int\], which"):
-        Dependencies().resolve(AnyCallback)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(AnyCallback)
     with pytest.raises(InvalidSignatureError, match=r" is tuple\[\(\)\], which"):
-        Dependencies().resolve(EmptyTuple)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(EmptyTuple)
 
 
 def test_nested_inject_keeps_the_outer_path() -> None:
@@ -273,7 +279,7 @@ def test_nested_inject_keeps_the_outer_path() -> None:
 
     class Inner(Client):
         def __init__(self) -> None:
-            dep.inject(inner_handler)  # a client that injects on its own, while the outer inject() runs
+            dep.inject(inner_handler)
 
     class Outer(Client):
         def __init__(self, inner: Inner, retries: Retries) -> None:
@@ -283,7 +289,7 @@ def test_nested_inject_keeps_the_outer_path() -> None:
     async def outer_handler(outer: Outer) -> None: ...
 
     with pytest.raises(InvalidSignatureError, match=r"\(resolving outer_handler -> Outer -> Retries\)$"):
-        dep.inject(outer_handler)  # type: ignore[nuke-di]
+        cast(Any, dep).inject(outer_handler)
 
 
 class Alpha(Client):
@@ -304,8 +310,7 @@ class Gamma(Client):
 def test_longer_cycle_names_the_whole_path() -> None:
     dep = Dependencies()
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Alpha -> Beta -> Gamma -> Alpha$"):
-        dep.resolve(Alpha)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Alpha)
 
-    # The failed resolution left nothing behind: the next one reports its own path
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Beta -> Gamma -> Alpha -> Beta$"):
-        dep.resolve(Beta)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Beta)

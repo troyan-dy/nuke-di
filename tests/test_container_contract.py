@@ -20,8 +20,7 @@ class Database(Client):
         self.connected = True
 
 
-class Cache(Client):
-    """A class outside the resolved dependency graph."""
+class Cache(Client): ...
 
 
 class PausesOnDisconnect(Client):
@@ -162,7 +161,7 @@ except ConnectTimeoutError:
 else:
     raise AssertionError("DI did not use the environment at its first connect")
 """
-    completed = subprocess.run(  # noqa: S603
+    completed = subprocess.run(
         [sys.executable, "-c", script],
         capture_output=True,
         timeout=10,

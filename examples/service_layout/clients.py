@@ -1,7 +1,3 @@
-"""
-The clients of the whole service: the API, the worker and the job each take the ones they need.
-"""
-
 import contextlib
 import datetime
 import json
@@ -36,10 +32,6 @@ def _now() -> str:
 
 
 class Settings(Client):
-    """
-    The configuration from the environment; a test passes the values instead.
-    """
-
     def __init__(self, db_path: str | None = None, poll_seconds: float | None = None) -> None:
         default_path = os.path.join(tempfile.gettempdir(), "service_layout_orders.db")
         self.db_path = os.environ.get("SERVICE_DB", default_path) if db_path is None else db_path
@@ -49,12 +41,6 @@ class Settings(Client):
 
 
 class Database(Client):
-    """
-    SQLite keeps the example self-contained; a real service wraps its Postgres driver the same way. The
-    sqlite3 calls block the event loop for the length of a query on a local file; an async driver, such as
-    asyncpg, does not.
-    """
-
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._conn: sqlite3.Connection | None = None
@@ -74,15 +60,11 @@ class Database(Client):
     def transaction(self) -> Iterator[sqlite3.Connection]:
         if self._conn is None:
             raise RuntimeError("Database is not connected")
-        with self._conn:  # commits on success, rolls back on an exception
+        with self._conn:
             yield self._conn
 
 
 class Broker(Client):
-    """
-    A stand-in for Kafka or NATS: connect() would start the producer, publish() would send.
-    """
-
     async def connect(self) -> None:
         print("broker: connected")
 
@@ -93,17 +75,10 @@ class Broker(Client):
 
 
 class Outbox(Client):
-    """
-    Events written in the transaction of the change they describe, and relayed to the broker later.
-    """
-
     def __init__(self, db: Database) -> None:
         self._db = db
 
     def add(self, conn: sqlite3.Connection, topic: str, payload: dict[str, Any]) -> None:
-        """
-        Called inside the caller's transaction, so the event is stored if and only if the change is.
-        """
         row = (topic, json.dumps(payload), _now())
         conn.execute("INSERT INTO outbox (topic, payload, created_at) VALUES (?, ?, ?)", row)
 

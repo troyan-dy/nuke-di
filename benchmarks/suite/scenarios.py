@@ -1,7 +1,3 @@
-"""
-The scenarios of benchmarks/run.py by name.
-"""
-
 from collections.abc import Mapping
 from functools import partial
 from types import MappingProxyType
@@ -15,10 +11,6 @@ from suite.web import RequestSamples, fastapi_scenario
 
 
 def scenarios(ideal: Reference, critical_path: Reference, request_samples: RequestSamples) -> Mapping[str, Scenario]:
-    """
-    Every scenario by its name, in the order of a full run. What awaits one coroutine after another, which is what
-    it times, is benchmarks/run.py's own: the references of `connect` and the requests of `fastapi`.
-    """
     return MappingProxyType(
         {
             "resolve": resolve_scenario,

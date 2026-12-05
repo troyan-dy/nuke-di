@@ -1,14 +1,17 @@
 import asyncio
+import weakref
 
 import pytest
 
 from nuke_di import (
+    CircularDependencyError,
     Client,
     ConnectError,
     ConnectTimeoutError,
     Dependencies,
     DependenciesSettings,
     InitializeDependencyError,
+    InvalidSignatureError,
 )
 
 
@@ -69,7 +72,6 @@ def test_initialize_error() -> None:
 
 async def test_disconnect_continues_after_failure() -> None:
     dep = Dependencies()
-    # disconnect goes in reverse order, so the broken client is stopped first
     dep.resolve(TrackedClient)
     dep.resolve(BrokenDisconnectClient)
 
@@ -139,8 +141,11 @@ def test_settings_default(monkeypatch: pytest.MonkeyPatch, field: str, expected:
     assert getattr(DependenciesSettings(), field) == expected
 
 
-@pytest.mark.parametrize("field", ["disconnect_timeout", "disconnect_deadline"])
-@pytest.mark.parametrize("invalid", [-1, float("nan")])
+HUGE_NEGATIVE = -(10**400)
+
+
+@pytest.mark.parametrize("field", ["connect_timeout", "disconnect_timeout", "disconnect_deadline"])
+@pytest.mark.parametrize("invalid", [-1, HUGE_NEGATIVE, float("nan")])
 def test_settings_reject_invalid_value(field: str, invalid: float) -> None:
     with pytest.raises(ValueError, match=field):
         DependenciesSettings(**{field: invalid})
@@ -154,3 +159,20 @@ def test_dependencies_leave_settings_unset(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("CONNECT_TIMEOUT_SECONDS", "5")
 
     assert Dependencies().settings is None
+
+
+@pytest.mark.parametrize(
+    "error_class",
+    [
+        InvalidSignatureError,
+        CircularDependencyError,
+        ConnectError,
+        ConnectTimeoutError,
+        InitializeDependencyError,
+    ],
+)
+def test_public_errors_support_weakref(error_class: type[BaseException]) -> None:
+    error = error_class("boom")
+    ref = weakref.ref(error)
+
+    assert ref() is error

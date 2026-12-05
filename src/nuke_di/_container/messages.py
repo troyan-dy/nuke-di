@@ -1,7 +1,3 @@
-"""
-How the container's errors and records name the clients, and the path that led to one.
-"""
-
 import logging
 from typing import TYPE_CHECKING
 
@@ -17,12 +13,6 @@ logger = logging.getLogger(CONTAINER_LOGGER)
 
 
 def names(container: "Dependencies", *more: type) -> dict[type, str]:
-    """
-    The display name of every class the container holds or is resolving, and of `more`.
-
-    Built on demand, for an error or a Replacement: the clients are scanned once per call, which a resolve()
-    of every client cannot afford.
-    """
     return display_names({*container._clients, *container._resolving, *more})
 
 
@@ -34,7 +24,6 @@ def path(container: "Dependencies", *more: type[Client]) -> str:
 
 
 def path_suffix(container: "Dependencies", *more: type[Client]) -> str:
-    # A root alone is no path: `more` is the client that left `_resolving` before it was built
     if container._injecting is None and not container._resolving:
         return ""
     return f" (resolving {path(container, *more)})"
@@ -61,9 +50,6 @@ def signature_error(
 
 
 def state_error(call: str) -> RuntimeError:
-    """
-    `call` builds the tree, and the container is connected: the message names the call, the state and the way out.
-    """
     return RuntimeError(
         f"{call}: the container is already connected; new clients, inject, mock and override require an idle "
         "container; "
@@ -77,12 +63,7 @@ def init_error(
     client_class: type[Client],
     exc: Exception,
 ) -> InitializeDependencyError:
-    """
-    The error of an `__init__` that raised `exc`, logged with the path that led to it.
-    """
-    # `client_class` left the path when its arguments were resolved, so it is named at the end of it here
     name = names(container, client_class)[client_class]
-    # The path before the cause: a cause such as a pydantic error spans lines
     suffix = path_suffix(container, client_class)
     where = f"{name}.__init__ raised {type(exc).__name__}{suffix}"
     logger.exception("%s: %s", where, exc, extra=fields(client=name))

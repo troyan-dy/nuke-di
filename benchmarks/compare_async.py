@@ -1,12 +1,3 @@
-"""
-The scenarios of benchmarks/compare.py that run an event loop: the FastAPI `request`, and `connect`, the startup
-and the shutdown of slow connections.
-
-Slow connections: clients whose connect() and disconnect() sleep, started and stopped through the async lifecycle
-of every library, so the figure is how the library schedules them, not what it costs. The application tree of
-benchmarks/run.py needs 68 ms to start and 16 ms to stop along its longest chain.
-"""
-
 import asyncio
 from collections.abc import Iterator
 from functools import partial
@@ -36,9 +27,6 @@ def request_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
 
 
 async def start_and_stop(start: Start, root: type[Client]) -> tuple[float, float]:
-    """
-    The wall time of the startup and of the shutdown.
-    """
     stops: list[Stop] = []
     startup = await timed(_start, start, root, stops)
     shutdown = await timed(stops[0])
@@ -62,7 +50,6 @@ def _run(start: Start, root: type[Client]) -> tuple[float, float]:
 
 
 def connect_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
-    # The sleeps are the figure, so the trees are fixed and nothing is per client
     for shape, root in ((APPLICATION, Api), (PRODUCT_PAGE, product_page())):
         for library in LIBRARIES:
             yield from _library_figures(library, shape, root, repeat)
@@ -71,7 +58,6 @@ def connect_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
 def _library_figures(library: Library, shape: str, root: type[Client], repeat: int) -> Iterator[Measurement]:
     figure = partial(Measurement, shape=shape, size=None, per_client=False, library=library.name)
     if library.start is None:
-        # injector builds objects synchronously and has nothing that awaits a connect()
         yield figure(STARTUP, samples=[], error=_NO_LIFECYCLE)
         yield figure(SHUTDOWN, samples=[], error=_NO_LIFECYCLE)
         return

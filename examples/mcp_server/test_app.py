@@ -9,13 +9,11 @@ from mcp_server.server import server
 
 
 class FakeDatabase(Database):
-    # A Replacement is never connected, so it has its books from the start
     def __init__(self) -> None:
         self.books = {"fantasy": ["Dune"]}
 
 
 async def test_count_books() -> None:
-    # An in-memory client runs the server's lifespan, which connects the clients
     with DI.override(Database, FakeDatabase()):
         async with Client(server) as client:
             tool_result = await client.call_tool("count_books", {"genre": "fantasy"})

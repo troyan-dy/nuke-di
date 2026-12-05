@@ -1,5 +1,3 @@
-"""Bind a callable to the lifetime of the clients captured by its partial."""
-
 import inspect
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from contextlib import aclosing
@@ -82,7 +80,6 @@ async def _call_async_generator(
                 yielded = await next_value
             except StopAsyncIteration:
                 return
-            # Async generators have no yield from. Forward the generator protocol.
             try:
                 sent = yield yielded
             except GeneratorExit:

@@ -46,10 +46,6 @@ class Mailer(Client):
 
 
 class Queue(Client):
-    """
-    Signups waiting to be registered; a stand-in for a message broker.
-    """
-
     def __init__(self) -> None:
         self._ids = itertools.count(1)
 
@@ -60,7 +56,7 @@ class Queue(Client):
         print("queue: disconnected")
 
     async def get(self) -> str:
-        await asyncio.sleep(0.5)  # waiting for the next message
+        await asyncio.sleep(0.5)
         return f"user{next(self._ids)}@example.com"
 
 

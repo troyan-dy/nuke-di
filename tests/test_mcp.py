@@ -1,7 +1,3 @@
-"""
-The MCP SDK integration: the tools of an `MCPServer` take clients by type hint, through the SDK's `Resolve`.
-"""
-
 import functools
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -66,7 +62,6 @@ def make_server(container: Dependencies, **kwargs: Any) -> MCPServer:
 
 
 async def call(server: MCPServer, name: str, arguments: dict[str, Any] | None = None) -> Any:
-    """Call a tool through an in-memory client, which runs the server's lifespan."""
     async with MCPClient(server) as client:
         tool_result = await client.call_tool(name, arguments or {})
     assert not tool_result.is_error, tool_result.content
@@ -74,11 +69,7 @@ async def call(server: MCPServer, name: str, arguments: dict[str, Any] | None = 
 
 
 async def count_books(genre: str, catalog: Catalog) -> int:
-    """How many books of a genre the shop has."""
     return catalog.count(genre)
-
-
-# --- tools -----------------------------------------------------------------------------------------------
 
 
 async def test_tool_gets_client_by_type_hint() -> None:
@@ -126,7 +117,6 @@ async def test_function_is_left_as_written() -> None:
     assert count_books.__annotations__ == annotations
     assert "__signature__" not in count_books.__dict__
     if sys.version_info >= (3, 14):
-        # The annotations as written, not only their values: `__annotate__` is kept
         import annotationlib
 
         assert annotationlib.get_annotations(count_books, format=annotationlib.Format.STRING) == {
@@ -134,7 +124,6 @@ async def test_function_is_left_as_written() -> None:
             "catalog": "Catalog",
             "return": "int",
         }
-    # A test can call it with a client of its own
     assert await count_books("fantasy", Catalog(FakeDatabase())) == 1
 
 
@@ -227,7 +216,6 @@ async def test_callable_object_is_left_to_the_sdk() -> None:
 
     server = make_server(Dependencies())
     server.add_tool(Hello(), name="hello")
-    # A builtin has no annotations to fill
     server.add_tool(len, name="size")
 
     assert await call(server, "hello", {"name": "Ada"}) == {"result": "Hello, Ada!"}
@@ -235,7 +223,9 @@ async def test_callable_object_is_left_to_the_sdk() -> None:
 
 
 async def test_client_with_a_default_is_filled() -> None:
-    async def count(genre: str, catalog: Catalog = None) -> int:  # type: ignore[assignment]
+    default_catalog: Any = None
+
+    async def count(genre: str, catalog: Catalog = default_catalog) -> int:
         return catalog.count(genre)
 
     server = make_server(Dependencies())
@@ -258,11 +248,12 @@ def test_partial_without_clients_is_left_to_the_sdk() -> None:
     def greet(greeting: str, name: str) -> str:
         return f"{greeting}, {name}!"
 
-    def missing(title: "Missing") -> str:  # type: ignore[name-defined]  # noqa: F821
+    def missing(title: Any) -> str:
         return ""
 
+    missing.__annotations__["title"] = "Missing"
+
     server = make_server(Dependencies())
-    # The SDK takes no partials: it reads their `__name__`
     for partial in (functools.partial(greet, "Hello"), functools.partial(missing)):
         with pytest.raises(AttributeError, match="__name__"):
             server.add_tool(partial, name="greet")
@@ -321,9 +312,6 @@ async def test_server_lifespan_runs_inside_with_connected_clients() -> None:
     ]
 
 
-# --- resolvers -------------------------------------------------------------------------------------------
-
-
 async def test_resolver_takes_clients() -> None:
     async def shelf(catalog: Catalog) -> list[str]:
         return sorted(catalog.db.books)
@@ -358,7 +346,6 @@ async def test_own_resolver_of_a_client_type_is_kept() -> None:
     server.tool()(count)
 
     assert await call(server, "count", {"genre": "fantasy"}) == {"result": 1}
-    # The container never saw the client
     assert events == []
 
 
@@ -366,7 +353,6 @@ async def endless(count: int) -> int:
     return count
 
 
-# A resolver that resolves its own argument
 endless.__annotations__["count"] = Annotated[int, Resolve(endless)]
 
 
@@ -378,9 +364,6 @@ def test_cycle_of_resolvers_is_reported_by_the_sdk() -> None:
     with pytest.raises(InvalidSignature, match="cyclic dependency"):
         server.tool()(spin)
     assert spin.__annotations__["catalog"] is Catalog
-
-
-# --- errors ----------------------------------------------------------------------------------------------
 
 
 async def test_tool_called_without_the_lifespan() -> None:
@@ -436,8 +419,10 @@ def test_setup_twice_is_refused() -> None:
 
 
 def test_unresolvable_annotation_is_left_to_the_sdk() -> None:
-    def tool(title: "Missing") -> int:  # type: ignore[name-defined]  # noqa: F821
+    def tool(title: Any) -> int:
         return 1
+
+    tool.__annotations__["title"] = "Missing"
 
     server = make_server(Dependencies())
     with pytest.raises(Exception, match="Unable to evaluate type annotations for callable 'tool'"):
@@ -445,7 +430,6 @@ def test_unresolvable_annotation_is_left_to_the_sdk() -> None:
 
 
 def test_tolerant_json_schema_generator_keeps_working() -> None:
-    # A JSON schema generator that tolerates arbitrary types gets its own answer, not the TypeError
     class Tolerant(GenerateJsonSchema):
         def handle_invalid_for_json_schema(self, schema: Any, error_info: str) -> dict[str, Any]:
             return {"title": "invalid"}
@@ -466,9 +450,6 @@ def test_tool_declared_before_setup_names_the_fix() -> None:
         server.tool()(count_books)
 
 
-# --- the contract ----------------------------------------------------------------------------------------
-
-
 def contract_server(container: Dependencies, handler: Callable[..., Any]) -> MCPServer:
     server = make_server(container)
     server.add_tool(handler, name="check")
@@ -478,7 +459,6 @@ def contract_server(container: Dependencies, handler: Callable[..., Any]) -> MCP
 @asynccontextmanager
 async def contract_run(server: MCPServer, lifespan: bool) -> AsyncIterator[Send]:
     if not lifespan:
-        # The SDK raises the error of the tool as the cause of its own
         yield lambda: server.call_tool("check", {})
         return
     async with MCPClient(server) as client:

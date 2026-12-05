@@ -1,10 +1,3 @@
-"""
-The `connect` scenario: connect() and disconnect() of a container against the same coroutines without it.
-
-The references without the container await one coroutine after another, which is what they time, so they live
-in benchmarks/run.py and come in as arguments.
-"""
-
 import asyncio
 from collections.abc import Callable, Coroutine, Iterator
 from functools import partial
@@ -17,7 +10,6 @@ from suite.measure import Measurement, collect, timed
 from suite.shapes import deep
 from suite.trees import client
 
-# A run of the clients without the container: the seconds it took
 _Seconds: TypeAlias = Coroutine[Any, Any, float]
 Reference: TypeAlias = Callable[[list[Any]], _Seconds]
 
@@ -33,11 +25,6 @@ def connect_sample(
     direct: list[float],
     reference: Reference,
 ) -> float:
-    """
-    One connect and disconnect of a container with `roots` resolved, then the same clients through
-    `reference` without the container; the sample is the difference, the two figures go into `library`
-    and `direct`.
-    """
     deps = Dependencies()
     for root in roots:
         deps.resolve(root)
@@ -65,9 +52,6 @@ def connect_scenario(
     ideal: Reference,
     critical_path: Reference,
 ) -> Iterator[Measurement]:
-    """
-    `ideal` awaits the coroutines of the clients one after another, `critical_path` schedules them by hand.
-    """
     for shape, build in _TREES.items():
         for size in sizes:
             yield from _tree_figures(shape, build(size), size, repeat, ideal)
@@ -84,14 +68,12 @@ def _tree_figures(
     library: list[float] = []
     direct: list[float] = []
     overhead = collect(partial(connect_sample, roots, library, direct, ideal), repeat)
-    # The warm-up is the first figure of both lists
     yield Measurement("connect() + disconnect()", shape, size, library[1:])
     yield Measurement("connect() + disconnect(), ideal: coroutines awaited directly", shape, size, direct[1:])
     yield Measurement("connect() + disconnect(), overhead above the ideal", shape, size, overhead)
 
 
 def _application_figures(repeat: int, critical_path: Reference) -> Iterator[Measurement]:
-    # The sleeps are the figure here, not the scheduling, so nothing is per client
     library: list[float] = []
     direct: list[float] = []
     above = collect(partial(connect_sample, [Api], library, direct, critical_path), repeat)

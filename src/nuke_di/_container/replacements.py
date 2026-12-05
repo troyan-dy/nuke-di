@@ -1,8 +1,3 @@
-"""
-The Replacements of `mock()` and `override()`: the checks before one is registered, and the end of an `override()`
-block.
-"""
-
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 from nuke_di._container.messages import names, state_error
@@ -12,7 +7,6 @@ from nuke_di.types import Client
 if TYPE_CHECKING:
     from nuke_di.core import Dependencies
 
-# The class a Replacement stands in for, and the Replacement
 _Replacement: TypeAlias = tuple[type[Client], Client]
 
 
@@ -21,9 +15,6 @@ def check_mockable(
     client_class: type[Client],
     new: Client | None,
 ) -> Client | None:
-    """
-    Refuse a `mock()` that would not take effect; the Replacement registered for `client_class` already, if any.
-    """
     name = names(container, client_class)[client_class]
     if container.connected:
         raise state_error(f"mock({name})")
@@ -39,10 +30,6 @@ def check_mockable(
 
 
 def check_overridable(container: "Dependencies", client_class: type[Client]) -> str:
-    """
-    Refuse an `override()` block whose exit would drop clients or a Replacement it did not register; the name of
-    `client_class`.
-    """
     name = names(container, client_class)[client_class]
     if container.connected:
         raise state_error(f"override({name})")
@@ -59,16 +46,11 @@ def check_overridable(container: "Dependencies", client_class: type[Client]) -> 
 def close_override(container: "Dependencies", entry: _Replacement) -> None:
     with container._lock:
         container._overrides = [other for other in container._overrides if other is not entry]
-        # A connected container is flushed by its disconnect()
         if not container.connected:
             container.flush()
 
 
 def exit_override(container: "Dependencies", entry: _Replacement, name: str) -> None:
-    """
-    Close the `override()` block of `entry` that ended without an exception, which it does with the container
-    disconnected.
-    """
     close_override(container, entry)
     if container.connected:
         raise RuntimeError(f"override({name}) exited while the container is connected")
@@ -83,11 +65,6 @@ def register_replacement(
 
 
 def autospec(client_class: type[Client]) -> Any:
-    """
-    An autospec mock of an instance of `client_class`.
-    """
-    # unittest costs every process a few milliseconds at import, and only tests mock
     from unittest.mock import create_autospec
 
-    # A Replacement stands in for an instance: calling it is a TypeError, not another mock
     return create_autospec(client_class, instance=True)

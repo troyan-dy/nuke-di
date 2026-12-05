@@ -18,7 +18,6 @@ class FakeDatabase(Database):
 
 
 async def test_order_is_forwarded_as_receipt(capsys: pytest.CaptureFixture[str]) -> None:
-    # The test broker runs no app hooks: TestApp starts the app, and with it the clients
     with DI.override(Database, FakeDatabase()):
         async with TestNatsBroker(broker) as test_broker, TestApp(app):
             for order_id, amount in ((1, "2.50"), (2, "1.25")):
@@ -31,7 +30,7 @@ async def test_order_is_forwarded_as_receipt(capsys: pytest.CaptureFixture[str])
     out = capsys.readouterr().out
     assert "order 1: tester paid 2.50" in out
     assert "receipt 2: tester has paid 3.75 in total" in out
-    assert "database: connected" not in out  # a Replacement is never connected
+    assert "database: connected" not in out
 
 
 async def test_publish_sends_count_orders(di: Dependencies) -> None:

@@ -1,7 +1,3 @@
-"""
-Scenes for tests/test_aiogram.py, apart from its string annotations.
-"""
-
 from aiogram.fsm.scene import Scene, on
 from aiogram.types import Message
 

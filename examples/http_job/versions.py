@@ -7,7 +7,6 @@ from http_job.clients import PyPI
 
 
 async def versions(pypi: PyPI, package: list[str]) -> None:
-    """Print the latest version of every package from the PyPI JSON API."""
     async with asyncio.TaskGroup() as group:
         tasks = [group.create_task(pypi.latest_version(name)) for name in package]
     for name, task in zip(package, tasks, strict=True):
