@@ -5,10 +5,12 @@ documented output and lifecycle outcomes.
 
 import os
 import re
+import shlex
 import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Final, NamedTuple
 
@@ -39,6 +41,13 @@ CONNECT_ORDER_EDGES: Final = (
     ("<sec>s  Postgres connected", "INFO Connected 7 clients in <sec>s"),
     ("<sec>s  Http connected", "INFO Connected 7 clients in <sec>s"),
 )
+FASTAPI_LIFESPAN_CHECK: Final = (
+    "from fastapi.testclient import TestClient; "
+    "from app.api import app\n"
+    "with TestClient(app) as client:\n"
+    "    assert client.get('/users/42').json() == 'Hello, user-42!'\n"
+    "    assert client.get('/me', headers={'X-User-Id': '7'}).json() == 'user-7'\n"
+)
 IMPORT_CHECK: Final = (
     "import inspect, report; "
     "from nuke_di import DI; "
@@ -46,6 +55,12 @@ IMPORT_CHECK: Final = (
     "assert inspect.iscoroutinefunction(report.main); "
     "print('import-ok')"
 )
+
+
+class ModuleBlock(NamedTuple):
+    page: str | None
+    marker: str
+    relative: str
 
 
 class ScriptCase(NamedTuple):
@@ -259,6 +274,18 @@ def test_workers_entrypoint_and_wiring(tmp_path: Path) -> None:
     assert "1 passed" in wired.stdout
 
 
+def lay_out_blocks(root: Path, specs: Iterable[ModuleBlock]) -> None:
+    for spec in specs:
+        _, block = find_block(spec.page, spec.marker)
+        write_module(root, spec.relative, block.body)
+
+
+def require_http_testclient(framework: str) -> None:
+    pytest.importorskip(framework)
+    if find_spec("httpx2") is None and find_spec("httpx") is None:
+        pytest.skip("requires httpx2 or httpx")
+
+
 def test_workers_explicit_main(tmp_path: Path) -> None:
     _, clients_block = find_block("workers-and-jobs", "# app/clients.py")
     _, cli_block = find_block("workers-and-jobs", "import argparse")
@@ -266,3 +293,61 @@ def test_workers_explicit_main(tmp_path: Path) -> None:
     script = write_module(tmp_path, "run_report.py", cli_block.body)
 
     assert_clean_stdout(run_python(tmp_path, str(script), "2026-12-05"), "Report published for 2026-12-05\n")
+
+
+def test_fastapi_guide(tmp_path: Path) -> None:
+    require_http_testclient("fastapi")
+    _, clients_block = find_block("fastapi", "# app/clients.py")
+    _, api_block = find_block("fastapi", "# app/api.py")
+    _, test_block = find_block("fastapi", "# tests/test_api.py")
+    write_module(tmp_path, "app/clients.py", clients_block.body)
+    write_module(tmp_path, "app/api.py", api_block.body)
+    write_module(tmp_path, "tests/test_api.py", test_block.body)
+
+    tested = run_pytest(tmp_path, "-q", "-s", "-p", "no:nuke_di", "tests/test_api.py")
+    assert tested.returncode == 0, tested.stdout
+    assert "1 passed" in tested.stdout
+    assert "database: connected" not in tested.stdout
+    assert "database: disconnected" not in tested.stdout
+
+    assert_clean_stdout(
+        run_python(tmp_path, "-c", FASTAPI_LIFESPAN_CHECK),
+        "database: connected\ndatabase: disconnected\n",
+    )
+
+
+def test_asgi_starlette_guide(tmp_path: Path) -> None:
+    require_http_testclient("starlette")
+    lay_out_blocks(
+        tmp_path,
+        (
+            ModuleBlock("fastapi", "# app/clients.py", "app/clients.py"),
+            ModuleBlock("asgi", "# app/starlette_api.py", "app/starlette_api.py"),
+            ModuleBlock("asgi", "# tests/test_starlette_api.py", "tests/test_starlette_api.py"),
+        ),
+    )
+
+    tested = run_pytest(tmp_path, "-q", "-s", "-p", "no:nuke_di", "tests/test_starlette_api.py")
+    assert tested.returncode == 0, tested.stdout
+    assert "1 passed" in tested.stdout
+
+    _, missing_lifespan = find_block("asgi", "TestClient(app).get('/users/1')", language="console")
+    command_lines = missing_lifespan.body.splitlines()
+    tokens = shlex.split(command_lines[0].removeprefix("$ "))
+    assert tokens[:2] == ["python", "-c"]
+    failed = run_python(tmp_path, "-c", tokens[2])
+    assert failed.returncode != 0
+    assert failed.stderr.splitlines()[-1] == command_lines[-1]
+
+
+def test_taskiq_guide(tmp_path: Path) -> None:
+    pytest.importorskip("taskiq")
+    _, clients_block = find_block("fastapi", "# app/clients.py")
+    _, tasks_block = find_block("taskiq", "broker = InMemoryBroker()")
+    assert tasks_block.body.startswith("# app/tasks.py\n")
+    main_source, expected = paired_output("taskiq", "# app/main.py")
+    write_module(tmp_path, "app/clients.py", clients_block.body)
+    write_module(tmp_path, "app/tasks.py", tasks_block.body)
+    write_module(tmp_path, "app/main.py", main_source)
+
+    assert_clean_stdout(run_python(tmp_path, "-m", "app.main"), expected)
