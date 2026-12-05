@@ -41,6 +41,34 @@ class LifecycleCancellation:
             task.cancel(*cancellation.args)
 
 
+class _OrderGate:
+    def __init__(
+        self,
+        clients: dict[ClientClass, Client],
+        waits_for: dict[ClientClass, list[ClientClass]],
+    ) -> None:
+        self.remaining: dict[ClientClass, int] = {}
+        self.dependents: dict[ClientClass, list[ClientClass]] = {key: [] for key in clients}
+        self.ready: dict[ClientClass, asyncio.Event] = {}
+        for key in clients:
+            blockers = set(waits_for[key])
+            self.remaining[key] = len(blockers)
+            if blockers:
+                self.ready[key] = asyncio.Event()
+                self._link_blockers(key, blockers)
+
+    def release(self, key: ClientClass) -> None:
+        for consumer in self.dependents[key]:
+            left = self.remaining[consumer] - 1
+            self.remaining[consumer] = left
+            if left == 0:
+                self.ready[consumer].set()
+
+    def _link_blockers(self, key: ClientClass, blockers: set[ClientClass]) -> None:
+        for blocker in blockers:
+            self.dependents[blocker].append(key)
+
+
 async def in_dependency_order(
     clients: dict[ClientClass, Client],
     waits_for: dict[ClientClass, list[ClientClass]],
@@ -49,26 +77,23 @@ async def in_dependency_order(
 ) -> None:
     if prior_cancels:
         await asyncio.sleep(0)
-    done = {key: asyncio.Event() for key in clients}
+    gate = _OrderGate(clients, waits_for)
 
     async with asyncio.TaskGroup() as group:
         for key, client in clients.items():
-            group.create_task(_step_when_ready(key, client, step, waits_for, done))
+            group.create_task(_step_when_ready(key, client, step, gate))
 
 
 async def _step_when_ready(
     key: ClientClass,
     client: Client,
     step: _ClientStep,
-    waits_for: dict[ClientClass, list[ClientClass]],
-    done: dict[ClientClass, asyncio.Event],
+    gate: _OrderGate,
 ) -> None:
-    pending = waits_for[key]
-    if pending:
-        waits = (done[other].wait() for other in pending)
-        await asyncio.gather(*waits)
+    if gate.remaining[key]:
+        await gate.ready[key].wait()
     await step(key, client)
-    done[key].set()
+    gate.release(key)
 
 
 def dependencies_among(

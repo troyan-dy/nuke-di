@@ -101,6 +101,32 @@ def test_plugin_ignores_hashes_inside_strings() -> None:
         ('async def fetch() -> str:\n    """Async docstring."""\n    return "ok"\n', 2),
         ('class Service:\n    value: int = 1\n    """Attribute docstring."""\n', 3),
         ('class Outer:\n    def method(self) -> None:\n        """Nested docstring."""\n        ...\n', 3),
+        (
+            "def check(flag: bool) -> int:\n"
+            "    if flag:\n"
+            '        """Nested in if."""\n'
+            "        return 1\n"
+            "    return 0\n",
+            3,
+        ),
+        (
+            "def check(value: int) -> int:\n"
+            "    match value:\n"
+            "        case 1:\n"
+            '            "Nested in case."\n'
+            "            return 1\n"
+            "    return 0\n",
+            4,
+        ),
+        (
+            "def check(limit: int) -> int:\n"
+            "    if limit > 0:\n"
+            '        f"Explain {limit}."\n'
+            "        return limit\n"
+            "    return 0\n",
+            3,
+        ),
+        ('def check(value: int) -> int:\n    f"Top-level f-string {value}."\n    return value\n', 2),
     ],
 )
 def test_plugin_rejects_docstrings(source: str, expected_line: int) -> None:
@@ -163,6 +189,16 @@ def test_ruff_ignore_noqa_blocks_noqa_suppression(tmp_path: Path) -> None:
 
     assert completed.returncode == 1
     assert "F401" in completed.stdout
+
+
+def test_flake8_reports_nc001_in_pyi_stub_directory(tmp_path: Path) -> None:
+    stub = tmp_path / "sample.pyi"
+    stub.write_text("# mypy: ignore-errors\ndef greet(name: str) -> str: ...\n", encoding="utf-8")
+
+    completed = run_flake8(tmp_path)
+
+    assert completed.returncode == 1
+    assert "NC001" in completed.stdout
 
 
 def test_flake8_reports_e902_on_missing_file(tmp_path: Path) -> None:

@@ -1,14 +1,17 @@
 import asyncio
+import weakref
 
 import pytest
 
 from nuke_di import (
+    CircularDependencyError,
     Client,
     ConnectError,
     ConnectTimeoutError,
     Dependencies,
     DependenciesSettings,
     InitializeDependencyError,
+    InvalidSignatureError,
 )
 
 
@@ -156,3 +159,20 @@ def test_dependencies_leave_settings_unset(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("CONNECT_TIMEOUT_SECONDS", "5")
 
     assert Dependencies().settings is None
+
+
+@pytest.mark.parametrize(
+    "error_class",
+    [
+        InvalidSignatureError,
+        CircularDependencyError,
+        ConnectError,
+        ConnectTimeoutError,
+        InitializeDependencyError,
+    ],
+)
+def test_public_errors_support_weakref(error_class: type[BaseException]) -> None:
+    error = error_class("boom")
+    ref = weakref.ref(error)
+
+    assert ref() is error

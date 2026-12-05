@@ -1,5 +1,4 @@
 import os
-import re
 import signal
 import socket
 import subprocess
@@ -10,6 +9,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
+from xml.parsers import expat
 
 import pytest
 
@@ -66,6 +66,19 @@ def test_every_example_is_listed() -> None:
     assert [name for name in NAMES if f"]({name}/)" not in index] == []
 
 
+def _testcase_classes(report: Path) -> list[str]:
+    classes: list[str] = []
+
+    def on_start(name: str, attrs: dict[str, str]) -> None:
+        if name == "testcase":
+            classes.append(attrs["classname"])
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler = on_start
+    parser.Parse(report.read_bytes(), True)
+    return classes
+
+
 def test_example_tests_pass(tmp_path: Path) -> None:
     report = tmp_path / "examples.xml"
     completed = subprocess.run(
@@ -79,8 +92,7 @@ def test_example_tests_pass(tmp_path: Path) -> None:
     )
 
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    classes = re.findall(r'<testcase\b[^>]*\bclassname="([^"]+)"', report.read_text(encoding="utf-8"))
-    tested = {name.split(".", 1)[0] for name in classes}
+    tested = {name.split(".", 1)[0] for name in _testcase_classes(report)}
     assert set(NAMES) <= tested
 
 

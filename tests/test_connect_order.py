@@ -1,7 +1,9 @@
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
@@ -637,3 +639,60 @@ async def test_cancelled_connect_cancels_the_clients_waiting_for_dependencies() 
 
     assert dep.connected is False
     assert "connect:Waits:start" not in probe.events
+
+
+@contextlib.contextmanager
+def _counted_tasks() -> Iterator[list[int]]:
+    loop = asyncio.get_running_loop()
+    created: list[int] = []
+    original_factory = loop.get_task_factory()
+
+    def count_tasks(
+        running_loop: asyncio.AbstractEventLoop,
+        coro: Any,
+        **kwargs: Any,
+    ) -> asyncio.Task[Any]:
+        created.append(1)
+        return asyncio.Task(coro, loop=running_loop, **kwargs)
+
+    loop.set_task_factory(count_tasks)
+    try:
+        yield created
+    finally:
+        loop.set_task_factory(original_factory)
+
+
+async def test_connect_spawns_one_task_per_client_and_deduplicates_edges() -> None:
+    log: list[str] = []
+
+    class Leaf(Client):
+        async def connect(self) -> None:
+            log.append("connect:Leaf")
+
+        async def disconnect(self) -> None:
+            log.append("disconnect:Leaf")
+
+    class Twin(Client):
+        def __init__(self, first: Leaf, second: Leaf) -> None:
+            self.first = first
+            self.second = second
+
+        async def connect(self) -> None:
+            log.append("connect:Twin")
+
+        async def disconnect(self) -> None:
+            log.append("disconnect:Twin")
+
+    class Failing(Client):
+        async def connect(self) -> None:
+            raise RuntimeError("boom")
+
+    dep = Dependencies()
+    dep.resolve(Twin)
+    dep.resolve(Failing)
+
+    with _counted_tasks() as created, pytest.raises(ConnectError, match="Failing"):
+        await dep.connect()
+
+    assert log == ["connect:Leaf", "connect:Twin", "disconnect:Twin", "disconnect:Leaf"]
+    assert len(created) == 5

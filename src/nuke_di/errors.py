@@ -1,5 +1,5 @@
 class InvalidSignatureError(TypeError):
-    __slots__ = ()
+    __slots__ = ("__weakref__",)
 
 
 class CircularDependencyError(InvalidSignatureError):
@@ -7,7 +7,7 @@ class CircularDependencyError(InvalidSignatureError):
 
 
 class ConnectError(Exception):
-    __slots__ = ()
+    __slots__ = ("__weakref__",)
 
 
 class ConnectTimeoutError(ConnectError):
@@ -15,4 +15,4 @@ class ConnectTimeoutError(ConnectError):
 
 
 class InitializeDependencyError(Exception):
-    __slots__ = ()
+    __slots__ = ("__weakref__",)

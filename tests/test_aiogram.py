@@ -5,7 +5,7 @@ import dataclasses
 import functools
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any, ForwardRef, cast
+from typing import TYPE_CHECKING, Any, ForwardRef, cast, get_type_hints
 
 import pytest
 from aiogram import Bot, Dispatcher, Router
@@ -299,10 +299,12 @@ async def broken_hint(message: Message, users: UserService, other: Any = None) -
     return await users.greet(5)
 
 
-broken_hint.__annotations__["other"] = "types.NoSuchThing | None"
+broken_hint.__annotations__["other"] = "asyncio.NoSuchThing | None"
 
 
 async def test_hint_that_fails_with_another_error_is_skipped() -> None:
+    with pytest.raises(AttributeError):
+        get_type_hints(broken_hint, include_extras=True)
     dp = make_dispatcher(Dependencies())
     dp.message.register(broken_hint)
 

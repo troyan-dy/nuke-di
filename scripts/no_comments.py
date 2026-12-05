@@ -13,12 +13,11 @@ _COMMENT_MESSAGE: Final = (
 _DOCSTRING_MESSAGE: Final = (
     "Forbidden docstring: encode invariants in structure, naming, types, or tests instead of a docstring"
 )
-_DOCSTRING_OWNERS: Final = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
-def _is_string_expr(statement: ast.stmt) -> bool:
-    if not isinstance(statement, ast.Expr):
-        return False
+def _is_string_expr(statement: ast.Expr) -> bool:
+    if isinstance(statement.value, ast.JoinedStr):
+        return True
     return isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str)
 
 
@@ -42,13 +41,10 @@ class NoCommentsPlugin:
 
     def _docstring_errors(self) -> Iterator[_PluginError]:
         for node in ast.walk(self._tree):
-            if not isinstance(node, _DOCSTRING_OWNERS):
-                continue
-            for statement in node.body:
-                if _is_string_expr(statement):
-                    yield (
-                        statement.lineno,
-                        statement.col_offset,
-                        f"{_ERROR_CODE} {_DOCSTRING_MESSAGE}",
-                        NoCommentsPlugin,
-                    )
+            if isinstance(node, ast.Expr) and _is_string_expr(node):
+                yield (
+                    node.lineno,
+                    node.col_offset,
+                    f"{_ERROR_CODE} {_DOCSTRING_MESSAGE}",
+                    NoCommentsPlugin,
+                )

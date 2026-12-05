@@ -124,3 +124,15 @@ def test_public_api_passes_strict_mypy(tmp_path: Path) -> None:
     checked = strict_mypy(tmp_path)
 
     assert checked.returncode == 0, checked.stdout
+
+
+def test_entrypoint_rejects_sync_function_in_strict_mypy(tmp_path: Path) -> None:
+    (tmp_path / "sync_entrypoint.py").write_text(
+        "from nuke_di import entrypoint\n\n@entrypoint\ndef main() -> None: ...\n",
+        encoding="utf-8",
+    )
+
+    checked = strict_mypy(tmp_path)
+
+    assert checked.returncode == 1
+    assert "type-var" in checked.stdout
