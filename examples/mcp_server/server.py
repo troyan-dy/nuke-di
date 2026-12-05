@@ -8,7 +8,7 @@ from nuke_di.mcp import setup
 from mcp_server.clients import Catalog, Database
 
 server = MCPServer("bookshop")
-setup(server)  # before the tools; the clients connect when the server starts
+setup(server)
 
 
 @server.tool()

@@ -56,20 +56,18 @@ def _version_in(pyproject: str) -> str:
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
-    # git from PATH with fixed subcommands, run by CI and by `make check-version`
     command = ["git", *args]
     return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)  # noqa: S603
 
 
 def _fail(errors: list[str]) -> int:
     for error in errors:
-        # An annotation on the run page on GitHub Actions, a plain line elsewhere
         prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") else "error: "
         sys.stderr.write(f"{prefix}{error}\n")
     return 1
 
 
-def main(argv: list[str]) -> int:  # pragma: no cover - exercised by CI
+def main(argv: list[str]) -> int:  # pragma: no cover
     version = _version_in((ROOT / "pyproject.toml").read_text())
     changelog = (ROOT / "CHANGELOG.md").read_text()
 
@@ -81,7 +79,6 @@ def main(argv: list[str]) -> int:  # pragma: no cover - exercised by CI
             tagged = _git("rev-parse", "--quiet", "--verify", f"refs/tags/v{version}").returncode == 0
             errors = problems(version, _version_in(shown.stdout), changelog, tagged=tagged)
         case ["unreleased"]:
-            # Only `check` and `unreleased` ask git for the tag: `notes` and the usage run without git
             tagged = _git("rev-parse", "--quiet", "--verify", f"refs/tags/v{version}").returncode == 0
             errors = (
                 [f"v{version} is released already: a change reached master without a version bump"] if tagged else []

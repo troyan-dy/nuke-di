@@ -20,8 +20,6 @@ LEFT: Final = "left"
 
 _OURS: Final = "nuke-di"
 _BAR_HEIGHT: Final = 0.62
-# The label of a bar starts past its end by this share of the longest bar, which leaves room on its right for
-# its own label
 _LABEL_GAP: Final = 0.02
 _HEADROOM: Final = 1.3
 _TITLE: Final[Mapping[str, Any]] = MappingProxyType({"loc": LEFT, "color": TEXT, "fontsize": 10.5, "pad": 12})

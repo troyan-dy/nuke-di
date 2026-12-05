@@ -79,9 +79,6 @@ async def call(
         return (await client.call_tool(name, arguments or {})).data
 
 
-# --- tools -----------------------------------------------------------------------------------------------
-
-
 async def test_tool_gets_client_by_type_hint() -> None:
     async def count_books(genre: str, catalog: Catalog) -> int:
         return catalog.count(genre)
@@ -106,7 +103,6 @@ async def test_client_is_left_out_of_the_schema() -> None:
     expected = {"genre": {"type": "string"}, "limit": {"default": 10, "type": "integer"}}
     assert tool.input_schema["properties"] == expected
     assert tool.input_schema["required"] == ["genre"]
-    # The client goes after the arguments the caller passes, with FastMCP's marker as its default
     arguments = inspect.signature(count_books).parameters
     assert list(arguments) == ["genre", "limit", "catalog"]
     assert arguments["catalog"].kind is inspect.Parameter.KEYWORD_ONLY
@@ -221,7 +217,7 @@ def test_partial_callable_object_and_class_with_clients_are_refused() -> None:
         def __init__(self, db: Database) -> None:
             self.db = db
 
-    async def read(reader: Reader = Depends(Reader)) -> str:  # noqa: WPS404 - FastMCP reads defaults only
+    async def read(reader: Reader = Depends(Reader)) -> str:  # noqa: WPS404
         return ""
 
     server = make_server(Dependencies())
@@ -271,7 +267,7 @@ async def test_own_dependency_of_a_client_type_is_kept() -> None:
     def fake() -> Catalog:
         return Catalog(FakeDatabase())
 
-    async def count_books(genre: str, catalog: Catalog = Depends(fake)) -> int:  # noqa: WPS404 - see read()
+    async def count_books(genre: str, catalog: Catalog = Depends(fake)) -> int:  # noqa: WPS404
         return catalog.count(genre)
 
     server = make_server(Dependencies())
@@ -305,17 +301,14 @@ async def test_server_lifespan_runs_inside_with_connected_clients() -> None:
     ]
 
 
-# --- dependencies, resources and prompts -----------------------------------------------------------------
-
-
 async def test_dependency_takes_clients() -> None:
     def genres(catalog: Catalog, **options: Any) -> list[str]:
         return sorted(catalog.db.books)
 
-    async def first_genre(db: Database, names: list[str] = Depends(genres)) -> str:  # noqa: WPS404 - see read()
+    async def first_genre(db: Database, names: list[str] = Depends(genres)) -> str:  # noqa: WPS404
         return f"{names[0]} ({len(db.books[names[0]])})"
 
-    async def browse(genre: str = Depends(first_genre)) -> str:  # noqa: WPS404 - FastMCP reads defaults only
+    async def browse(genre: str = Depends(first_genre)) -> str:  # noqa: WPS404
         return genre
 
     server = make_server(Dependencies())
@@ -368,9 +361,6 @@ async def test_prompts_take_clients() -> None:
     assert [argument.name for argument in listed.arguments or []] == ["genre"]
 
 
-# --- mounted servers -------------------------------------------------------------------------------------
-
-
 async def test_mounted_server_on_the_same_container_shares_its_clients() -> None:
     async def count_books(genre: str, catalog: Catalog) -> int:
         return catalog.count(genre)
@@ -387,7 +377,6 @@ async def test_mounted_server_on_the_same_container_shares_its_clients() -> None
     async with MCPClient(parent) as client:
         assert (await client.call_tool("count_books", {"genre": "fantasy"})).data == 2
         assert (await client.call_tool("shelf_titles", {"genre": "poetry"})).data == ["Leaves of Grass"]
-    # On its own, the mounted server starts its clients itself
     assert await call(child, "titles", {"genre": "poetry"}) == ["Leaves of Grass"]
 
     assert events == repeated(["database: connected", "database: disconnected"], 2)
@@ -422,9 +411,6 @@ async def test_server_mounted_before_setup_on_the_same_container_fails_to_start(
     assert not container.connected
 
 
-# --- one function, two servers ---------------------------------------------------------------------------
-
-
 async def count_books(genre: str, catalog: Catalog) -> int:
     return catalog.count(genre)
 
@@ -439,14 +425,10 @@ async def test_function_is_bound_once_whatever_the_container() -> None:
     with second.override(Database, FakeDatabase()):
         assert await call(server_b, "count_books", {"genre": "fantasy"}) == 1
 
-    # Two servers that share a function run one at a time
     async with MCPClient(server_a):
         with pytest.raises(RuntimeError, match="Catalog is filled for another app that is running"):
             async with MCPClient(server_b):
                 ...
-
-
-# --- errors ----------------------------------------------------------------------------------------------
 
 
 async def test_tool_called_without_the_lifespan() -> None:
@@ -528,9 +510,6 @@ def test_tool_declared_before_setup_names_the_fix() -> None:
         server.tool(count_books)
 
 
-# --- the contract ----------------------------------------------------------------------------------------
-
-
 def contract_server(container: Dependencies, handler: Callable[..., Any]) -> FastMCP[Any]:
     server = make_server(container)
     server.tool(handler, name="check")
@@ -540,7 +519,6 @@ def contract_server(container: Dependencies, handler: Callable[..., Any]) -> Fas
 @asynccontextmanager
 async def contract_run(server: FastMCP[Any], lifespan: bool) -> AsyncIterator[Send]:
     if not lifespan:
-        # FastMCP raises the error of a dependency as the cause of its own
         yield lambda: server.call_tool("check", {})
         return
     async with MCPClient(server) as client:

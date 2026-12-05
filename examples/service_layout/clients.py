@@ -74,7 +74,7 @@ class Database(Client):
     def transaction(self) -> Iterator[sqlite3.Connection]:
         if self._conn is None:
             raise RuntimeError("Database is not connected")
-        with self._conn:  # commits on success, rolls back on an exception
+        with self._conn:
             yield self._conn
 
 

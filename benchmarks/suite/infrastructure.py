@@ -17,7 +17,6 @@ class Sleeper(Client):
 
     connect_seconds: float = 0
     disconnect_seconds: float = 0
-    # The clients this one depends on, for the schedule without the container
     dependencies: tuple["Sleeper", ...] = ()
 
     async def connect(self) -> None:

@@ -8,7 +8,6 @@ from starlette.routing import Route
 
 from starlette_app.clients import Database, UserService
 
-# The clients the handlers take: they connect, with their dependencies, when the app starts
 clients = lifespan(DI, UserService, Database)
 
 

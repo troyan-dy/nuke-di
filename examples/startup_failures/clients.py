@@ -2,7 +2,6 @@ import asyncio
 
 from nuke_di import Client
 
-# Longer than any connect timeout
 HOUR_SECONDS = 3600
 
 
@@ -22,7 +21,7 @@ class Kafka(Client):
         raise OSError("broker kafka-1:9092 is unreachable")
 
     async def disconnect(self) -> None:
-        print("kafka: disconnected")  # never printed: a client that did not connect is not disconnected
+        print("kafka: disconnected")
 
 
 class Search(Client):
@@ -38,7 +37,7 @@ class Orders(Client):
         self.kafka = kafka
 
     async def connect(self) -> None:
-        print("orders: connected")  # never printed: a dependency failed
+        print("orders: connected")
 
 
 class Reports(Client):

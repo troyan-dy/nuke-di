@@ -24,7 +24,6 @@ import pytest
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 NAMES = sorted(path.parent.name for path in EXAMPLES.glob("*/__init__.py"))
 TIMEOUT = 60
-# What the examples and the library read from the environment: a test sets them, never whoever runs the tests
 CONFIGURATION = frozenset(
     (
         "DATABASE_URL",
@@ -45,7 +44,6 @@ CONFIGURATION = frozenset(
 
 
 def environment(**extra: str) -> dict[str, str]:
-    # Coverage of the outer run must not follow into the example processes either
     settings = os.environ.items()
     env = {name: setting for name, setting in settings if inherited(name)}
     env.update(PYTHONUNBUFFERED="1", **extra)
@@ -89,7 +87,7 @@ def test_example_tests_pass(tmp_path: Path) -> None:
     )
 
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    cases = ElementTree.parse(report).iter("testcase")  # noqa: S314 - written by the pytest process above
+    cases = ElementTree.parse(report).iter("testcase")  # noqa: S314
     classes = (case.attrib["classname"] for case in cases)
     tested = {name.split(".", 1)[0] for name in classes}
     assert set(NAMES) <= tested
@@ -121,7 +119,6 @@ def run(
     )
 
 
-# The tmp_path of a test is not known here, so the databases of these programs go to a directory of their own
 PROGRAMS = (
     Program("hello.main", output=("database: connected", "Hello, user-42!", "database: disconnected")),
     Program("plain_script.seed", env={"SQLITE_PATH": "{tmp}/seed.sqlite3"}, output=("seed: 5 customers in ",)),
@@ -234,8 +231,6 @@ class Running:
     def wait_for(self, text: str) -> None:
         deadline = time.monotonic() + TIMEOUT
         while text not in self.output:
-            # The reader ends with the output of the process, so nothing more can come once it has ended;
-            # the output is read once more, as the last line may have come just before the end
             finished = not self._reader.is_alive()
             if text in self.output:
                 return

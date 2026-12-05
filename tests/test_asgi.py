@@ -69,14 +69,12 @@ def test_handlers_take_the_listed_clients_while_the_app_runs() -> None:
 
     with TestClient(make_app(clients)) as client:
         assert client.get("/greet").text == "Hello, alice!"
-        # One container: the Database of the handler is the one UserService got
         assert clients.get(UserService).db is clients.get(Database)
 
     assert events == ["database: connected", "database: disconnected"]
 
 
 def test_a_client_not_listed_is_refused_even_when_it_is_connected() -> None:
-    # Database connects as a dependency of UserService, but the list is what the handlers may take
     clients = lifespan(Dependencies(), UserService)
 
     with TestClient(make_app(clients)) as client, pytest.raises(RuntimeError) as exc:
@@ -115,7 +113,6 @@ def test_override_before_startup_replaces_a_client() -> None:
     with container.override(Database, FakeDatabase()), TestClient(app) as client:
         assert client.get("/greet").text == "Hello, tester!"
 
-    # A Replacement is never connected
     assert events == []
 
 
@@ -245,11 +242,7 @@ def test_imports_no_framework() -> None:
     assert completed.stdout.strip() == "[]"
 
 
-# --- the contract ----------------------------------------------------------------------------------------
-
-
 def contract_app(container: Dependencies, handler: Callable[..., Any]) -> Starlette:
-    # Starlette has no DI: the endpoint takes the handler's clients from the lifespan and calls it
     hints = get_type_hints(handler)
     arguments = {name: hints[name] for name in inspect.signature(handler).parameters}
     clients = lifespan(container, *arguments.values())
@@ -264,7 +257,6 @@ def contract_app(container: Dependencies, handler: Callable[..., Any]) -> Starle
 
 @asynccontextmanager
 async def contract_run(app: Starlette, lifespan: bool) -> AsyncIterator[Send]:
-    # TestClient raises the error of a handler, so send() raises it too
     if lifespan:
         with TestClient(app) as client:
             yield lambda: client.get("/")

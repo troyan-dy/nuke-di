@@ -51,7 +51,6 @@ async def test_connecting() -> None:
     new_cli = dep.resolve(NewPublicClient)
 
     assert isinstance(cli, PublicClient) and isinstance(new_cli, NewPublicClient)
-    # resolving, not connecting
     assert awaits(cli, new_cli) == {
         "cli.connect": [],
         "cli.disconnect": [],
@@ -62,7 +61,6 @@ async def test_connecting() -> None:
     }
 
     async with dep:
-        # connecting
         assert awaits(cli, new_cli) == {
             "cli.connect": [call()],
             "cli.disconnect": [],
@@ -74,7 +72,6 @@ async def test_connecting() -> None:
 
         assert cli.inner is new_cli.inner
 
-    # disconnecting
     assert awaits(cli, new_cli) == {
         "cli.connect": [call()],
         "cli.disconnect": [call()],
@@ -195,7 +192,6 @@ def test_failure_deep_in_a_chain_closes_every_frame(
 
     path = arrows([*reversed(links), bottom])
     assert str(excinfo.value) == message.format(path)
-    # Nothing of the chain was built, and no frame of it is left on the path
     assert (
         list(dep.clients.values()),
         dep.clients,
@@ -203,7 +199,6 @@ def test_failure_deep_in_a_chain_closes_every_frame(
         dep._resolving_set,
     ) == ([], {}, [], set())
 
-    # The next tree resolves from scratch: no stale cycle, and an error names its own path
     healthy = chain(1500, name="Healthy")
     assert isinstance(dep.resolve(healthy[-1]), healthy[-1])
     assert (len(dep.clients), dep._resolving) == (1500, [])
@@ -243,7 +238,6 @@ def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
         "Circular dependency: Top -> Loop -> LoopLink -> Loop",
         "Unbuildable.__init__ raised ValueError (resolving Top -> Bad2 -> Bad1 -> Bad0 -> Unbuildable): no pool",
     ]
-    # The `__init__` runs with its consumer on the path, and each failure left it there
     assert top.swallower.paths == [[Top], [Top]]
     assert (dep._resolving, dep._resolving_set) == ([], set())
     assert list(dep.clients) == [Leaf, Swallower, Top]

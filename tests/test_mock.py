@@ -62,7 +62,6 @@ def test_mock_is_an_instance_of_the_class() -> None:
 
     mocked = dep.mock(PublicClient)
 
-    # A Replacement stands in for an instance, so a call is a mistake rather than another mock
     with pytest.raises(TypeError, match="'NonCallableMagicMock' object is not callable"):
         mocked()
     assert isinstance(mocked, NonCallableMock)

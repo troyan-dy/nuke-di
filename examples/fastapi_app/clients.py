@@ -30,7 +30,6 @@ class UserCache(Client):
         self._users: dict[int, str] = {}
 
     async def connect(self) -> None:
-        # Database is a dependency, so it is connected by now
         self._users = await self._db.fetch_users()
         print(f"cache: warmed with {len(self._users)} users")
 

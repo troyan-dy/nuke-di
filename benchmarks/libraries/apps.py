@@ -16,7 +16,6 @@ from wireup.integration.fastapi import setup as wireup_setup
 from nuke_di import Client
 from nuke_di.fastapi import setup as nuke_di_setup
 
-# What every handler returns
 _OK_KEY: Final = "ok"
 
 
@@ -69,7 +68,6 @@ dependency_injector_app = FastAPI()
 @dependency_injector_app.get("/")
 @inject
 async def dependency_injector_handler(
-    # dependency-injector's documented FastAPI wiring, compared as written
     db: Database = Depends(Provide[DependencyInjectorContainer.db]),  # noqa: B008, WPS404
 ) -> dict[str, bool]:
     return {_OK_KEY: True}

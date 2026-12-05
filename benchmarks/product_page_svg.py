@@ -39,7 +39,6 @@ text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Ar
 .ratio { font-weight: 400; fill: var(--muted); }
 .grid { stroke: var(--grid); stroke-width: 1; }
 </style>"""
-# A cubic curve, level at both ends: its control points halfway across
 _CURVE: Final = "M{start[0]},{start[1]:.1f} C{middle},{start[1]:.1f} {middle},{end[1]:.1f} {end[0]},{end[1]:.1f}"
 
 

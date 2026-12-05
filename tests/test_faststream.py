@@ -1,4 +1,3 @@
-# String annotations on purpose: every handler below goes through evaluating them
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -71,9 +70,6 @@ def broker_of(app: FastStream | AsgiFastStream) -> NatsBroker:
     broker = app.broker
     assert isinstance(broker, NatsBroker)
     return broker
-
-
-# --- handlers --------------------------------------------------------------------------------------------
 
 
 async def greet(user_id: int, users: UserService) -> None:
@@ -216,9 +212,6 @@ async def test_sync_handler_and_shared_clients() -> None:
     assert events == ["sync bob Session", "same session: True"]
 
 
-# --- lifecycle -------------------------------------------------------------------------------------------
-
-
 @asynccontextmanager
 async def lifespan() -> AsyncIterator[None]:
     events.append(f"app lifespan: started, connected={DI.connected}")
@@ -315,12 +308,10 @@ async def nested_name(user_id: int, db: Database) -> str:
 
 
 async def nested(name: Annotated[str, Depends(nested_name)]) -> None:
-    # No client of its own: only its dependency is rewritten
     events.append(f"Hello, nested {name}!")
 
 
 async def test_app_per_container_on_one_broker() -> None:
-    # E.g. a module-level broker and an app factory per test
     broker = NatsBroker()
     broker.subscriber("greet")(greet)
     broker.subscriber("nested")(nested)
@@ -341,11 +332,7 @@ async def test_app_per_container_on_one_broker() -> None:
         "Hello, user-1!",
         "Hello, nested user-2!",
     ]
-    # One decorator per broker, however many apps were set up on it
     assert len(broker.config.fd_config.call_decorators) == 1
-
-
-# --- misuse ----------------------------------------------------------------------------------------------
 
 
 async def unstarted(users: UserService) -> None: ...
@@ -424,9 +411,6 @@ def test_setup_twice() -> None:
         setup(app)
 
 
-# --- the contract ----------------------------------------------------------------------------------------
-
-
 def contract_app(container: Dependencies, handler: Callable[..., Any]) -> FastStream:
     app = make_app(container)
     broker_of(app).subscriber("check")(handler)
@@ -435,7 +419,6 @@ def contract_app(container: Dependencies, handler: Callable[..., Any]) -> FastSt
 
 @asynccontextmanager
 async def contract_run(app: FastStream, lifespan: bool) -> AsyncIterator[Callable[[], object]]:
-    # Explicit: FastStream guesses it from whether the calling code mentions TestApp, which this one does
     async with TestNatsBroker(broker_of(app), connect_only=lifespan) as broker:
         if lifespan:
             async with TestApp(app):

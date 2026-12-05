@@ -3,7 +3,6 @@ from types import MappingProxyType
 
 from nuke_di import Client
 
-# A server on stdio talks MCP over its stdout, so everything else goes to stderr
 BOOKS = MappingProxyType(
     {
         "fantasy": ("A Wizard of Earthsea", "The Hobbit", "The Name of the Wind"),

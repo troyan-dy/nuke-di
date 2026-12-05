@@ -34,9 +34,6 @@ async def start(root: type[Client], gather: bool = False) -> Stop:
     provider = Provider(scope=Scope.APP)
     for client_class in tree_of(root):
         provider.provide(lifecycle(client_class))
-    # The container connects nothing until a client is asked for. It serializes the `get()` calls with a lock, so
-    # gathered ones run one after another unless the lock is off; without it, a client that two gathered branches
-    # share is built and connected twice
     if gather:
         made = make_async_container(provider, lock_factory=None)
     else:

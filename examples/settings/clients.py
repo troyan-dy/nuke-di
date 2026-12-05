@@ -14,13 +14,11 @@ class Settings(Client):
     The configuration of the process, read from the environment once, when the container builds it.
     """
 
-    # default_factory reads the variable when Settings() is built, not when the module is imported
     database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", "postgresql://localhost/app"))
     pool_size: int = field(default_factory=lambda: int(os.environ.get("POOL_SIZE", "5")))
     debug: bool = field(default_factory=_debug)
 
     def __post_init__(self) -> None:
-        # A bad value fails the run before any client connects
         if self.pool_size < 1:
             raise ValueError(f"POOL_SIZE must be at least 1, got {self.pool_size}")
 

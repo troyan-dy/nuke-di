@@ -11,7 +11,6 @@ from taskiq_app.tasks import broker, send_report, send_reports
 
 @asynccontextmanager
 async def running(app_broker: AsyncBroker) -> AsyncIterator[None]:
-    # An InMemoryBroker is its own worker: its startup connects the clients, its shutdown disconnects them
     await app_broker.startup()
     try:
         yield

@@ -17,12 +17,10 @@ class Sqlite(Client):
     """
 
     def __init__(self) -> None:
-        # __init__ only stores settings: nothing is opened before connect()
         self.path = Path(os.environ.get("SQLITE_PATH", DEFAULT_PATH))
         self._conn: sqlite3.Connection | None = None
 
     async def connect(self) -> None:
-        # sqlite3 blocks, so every call runs in a thread; check_same_thread=False lets those threads share it
         self._conn = await asyncio.to_thread(sqlite3.connect, self.path, check_same_thread=False)
         print("sqlite: connected")
 
@@ -55,7 +53,7 @@ class Sqlite(Client):
 
 
 def _commit(connection: sqlite3.Connection, statement: Callable[[sqlite3.Connection], object]) -> None:
-    with connection as conn:  # one transaction: committed on success, rolled back on error
+    with connection as conn:
         statement(conn)
 
 

@@ -6,7 +6,6 @@ from settings.show import show
 
 
 async def test_every_client_gets_the_test_settings(di: Dependencies) -> None:
-    # Fields left out still come from the environment or the defaults
     test_settings = di.mock(Settings, Settings(database_url="sqlite://", pool_size=1))
     db, cache = di.resolve(Database), di.resolve(Cache)
     async with di:

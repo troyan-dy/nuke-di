@@ -9,7 +9,6 @@ from nuke_di import Client, ConnectError, Dependencies, DependenciesSettings
 from tests.sequences import single
 from tests.test_resolve import chain
 
-# The bound on a disconnect() the deadline cuts short: well under the timeouts that would run in turn without it
 WITHIN_DEADLINE = 0.5
 
 
@@ -86,7 +85,6 @@ async def test_independent_clients_connect_concurrently() -> None:
 
 async def test_dependency_connects_before_consumer() -> None:
     dep = Dependencies()
-    # diamond: Checkout depends on Postgres both directly and through Payments
     dep.resolve(Checkout)
 
     async with dep:
@@ -166,7 +164,6 @@ async def test_failure_cancels_the_clients_still_connecting() -> None:
 
     assert isinstance(exc_info.value.__cause__, RuntimeError)
     assert Slow.cancelled
-    # its consumer never starts
     assert not probe.events
 
 
@@ -190,7 +187,6 @@ def reset_signals() -> None:
 
 class Database(Client):
     async def connect(self) -> None:
-        # Slow: connects only after Consumer, which does not need it
         await signals.consumer_connected.wait()
 
 
@@ -204,7 +200,6 @@ class Repository(Client):
         self.db = db
 
     async def disconnect(self) -> None:
-        # Slow: disconnects only after Kafka, which does not wait for it
         await signals.kafka_disconnected.wait()
 
 
@@ -333,7 +328,6 @@ async def test_progress_in_the_client_records(caplog: pytest.LogCaptureFixture) 
         ...
 
     messages = [record.getMessage() for record in caplog.records if " client " in record.getMessage()]
-    # The durations differ from run to run: a record that has one is compared up to its " in 0.0"
     prefixes = [re.sub(r" in 0\.0.*", " in 0.0", message) for message in messages]
     assert prefixes == [
         "Connecting client Postgres (0/3 connected)",
@@ -369,7 +363,6 @@ class AfterCancelled(Tracked):
 
 
 async def test_client_cancelling_its_own_connect_fails_the_connect() -> None:
-    # Its consumers would wait for it forever
     dep = Dependencies()
     dep.resolve(AfterCancelled)
 
@@ -434,7 +427,6 @@ async def test_deadline_bounds_a_chain_of_hung_disconnects(caplog: pytest.LogCap
     with caplog.at_level(logging.ERROR, logger="nuke_di"):
         await dep.disconnect()
 
-    # Not 0.6: the timeout of each of the three clients in turn
     assert loop.time() - started < WITHIN_DEADLINE
     assert "disconnect:HangingBottom:start" not in probe.events
     errors = [
@@ -462,7 +454,6 @@ async def test_zero_deadline_skips_every_client(caplog: pytest.LogCaptureFixture
     )
     assert dep.connected is False
 
-    # Nothing is kept for the next cycle
     await dep.connect()
     await dep.disconnect()
 
@@ -535,14 +526,12 @@ async def test_deadline_longer_than_the_chain_of_timeouts_cuts_nothing(caplog: p
         async with asyncio.timeout(1):
             await dep.disconnect()
 
-    # Each client timed out on its own, in turn
     assert probe.before("disconnect:HangingTop", "disconnect:HangingMiddle")
     assert probe.before("disconnect:HangingMiddle", "disconnect:HangingBottom")
     assert "DISCONNECT_DEADLINE_SECONDS" not in caplog.text
 
 
 async def test_cancellation_before_the_deadline_still_propagates(caplog: pytest.LogCaptureFixture) -> None:
-    # The deadline is the bound in force, and the cancellation of disconnect() is not taken for it running out
     dep = Dependencies(settings=DependenciesSettings(disconnect_timeout=10, disconnect_deadline=5))
     dep.resolve(HangsOnDisconnect)
     await dep.connect()
@@ -566,7 +555,6 @@ class OutlivesItsTimeout(Tracked):
         try:
             await asyncio.sleep(10)
         except asyncio.CancelledError:
-            # Swallows the cancellation of its timeout and goes on, until disconnect() itself is cancelled
             await asyncio.sleep(10)
 
 
@@ -627,7 +615,6 @@ class SlowToStart(Client):
 
 
 class NeedsBoth(Tracked):
-    # The slow dependency second: a client waiting for its first dependency only would start under it
     def __init__(self, pg: Postgres, slow: SlowToStart) -> None:
         self.slow = slow
         self.pg = pg

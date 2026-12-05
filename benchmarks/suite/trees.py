@@ -16,9 +16,7 @@ from nuke_di import Client
 @dataclass
 class Tree:
     root: type[Client]
-    # Every client of the tree, dependencies before their consumers; the first one is a leaf
     clients: list[type[Client]]
-    # The module of the classes when their type hints are strings, see client(); None for real type hints
     module: ModuleType | None = None
 
     def discard(self) -> None:
@@ -72,7 +70,6 @@ def _in_module(
             module=module.__name__,
         )
     else:
-        # 3.11 has no `module` argument and takes the module from the namespace
         made = make_dataclass(
             name,
             strings,

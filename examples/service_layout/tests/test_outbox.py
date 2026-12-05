@@ -18,7 +18,7 @@ async def test_relay_publishes_and_marks_sent(di: Dependencies, tmp_path: Path) 
     )
     broker = di.mock(Broker)
     stop = asyncio.Event()
-    broker.publish.side_effect = lambda topic, payload: stop.set()  # what SIGTERM would do
+    broker.publish.side_effect = lambda topic, payload: stop.set()
     orders, outbox = di.resolve(Orders), di.resolve(Outbox)
     injected = di.inject(relay)
 
@@ -52,8 +52,8 @@ async def test_cleanup_keeps_recent_and_pending_rows(di: Dependencies, tmp_path:
     async with di:
         await seed(orders, outbox)
 
-        assert await outbox.delete_sent(datetime.timedelta(days=1)) == 0  # sent just now: kept
-        assert await outbox.delete_sent(datetime.timedelta(0)) == 2  # the pending row is never deleted
+        assert await outbox.delete_sent(datetime.timedelta(days=1)) == 0
+        assert await outbox.delete_sent(datetime.timedelta(0)) == 2
         pending = await outbox.pending(limit=10)
         assert [row.payload["order_id"] for row in pending] == [3]
 

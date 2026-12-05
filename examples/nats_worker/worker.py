@@ -7,7 +7,6 @@ from pydantic import ValidationError
 
 from nats_worker.clients import SUBJECT, Nats, Order, Orders
 
-# Every replica subscribes in the same queue group, so NATS hands each message to one replica only
 QUEUE_GROUP = "nats_worker"
 
 
@@ -18,7 +17,7 @@ async def process_order(msg: Msg, orders: Orders) -> None:
         print(f"worker: skipped an invalid message {msg.data!r}")
         return
     print(f"worker: order {order.id}: {order.quantity} x {order.product}")
-    await asyncio.sleep(0.5)  # stand-in for the work
+    await asyncio.sleep(0.5)
     await orders.save(order)
     print(f"worker: order {order.id} saved")
 
@@ -32,6 +31,5 @@ async def consume(nats: Nats, orders: Orders) -> None:
     try:
         await asyncio.Future()
     finally:
-        # Finish deliveries while the connection and the other clients are still available.
         await subscription.drain()  # type: ignore[no-untyped-call]
         print("worker: stopped")

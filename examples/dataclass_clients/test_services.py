@@ -9,7 +9,6 @@ from dataclass_clients.services import Checkout, Payments
 
 
 async def test_place_order_without_a_container() -> None:
-    # A dataclass client is an ordinary class: build it with fakes, no container, nothing connects
     pg = AsyncMock(spec=Postgres)
     pg.insert_order.return_value = 7
     gateway = AsyncMock(spec=PaymentGateway)
@@ -32,6 +31,6 @@ async def test_place_order_without_a_container() -> None:
 def test_fields_are_injected_and_frozen(di: Dependencies) -> None:
     checkout = di.resolve(Checkout)
 
-    assert checkout.payments.pg is checkout.pg  # Postgres is a Client: one instance for both
+    assert checkout.payments.pg is checkout.pg
     with pytest.raises(dataclasses.FrozenInstanceError):
         checkout.pg = Postgres()  # type: ignore[misc]

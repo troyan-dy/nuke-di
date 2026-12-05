@@ -19,7 +19,6 @@ class FakeDatabase(Database):
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    # Replaced before TestClient starts the app; a Replacement is never connected
     with DI.override(Database, FakeDatabase()), TestClient(app) as client:
         yield client
 

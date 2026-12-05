@@ -1,4 +1,3 @@
-# String annotations on purpose: every handler below goes through evaluating them
 from __future__ import annotations
 
 import warnings
@@ -27,7 +26,7 @@ DependencyT = TypeVar("DependencyT")
 
 if hasattr(litestar_di, "NamedDependency"):
     from litestar.di import NamedDependency
-else:  # Litestar before 2.23
+else:
     from litestar.params import Dependency
 
     NamedDependency = Annotated[DependencyT, Dependency()]  # type: ignore[misc]
@@ -38,8 +37,6 @@ events: list[str] = []
 @pytest.fixture(autouse=True)
 def clear_events() -> Iterator[None]:
     events.clear()
-    # Litestar 2.23+ warns about a dependency matched by name without a marker, and about its old markers;
-    # nuke-di must cause neither
     with warnings.catch_warnings():
         warnings.filterwarnings("error", message=r".*Inferred dependency field")
         warnings.filterwarnings(
@@ -89,9 +86,6 @@ class Broken(Client):
 
 def make_app(deps: Dependencies, handlers: list[Any], **kwargs: Any) -> Litestar:
     return Litestar(handlers, plugins=[ClientPlugin(deps)], **kwargs)
-
-
-# --- handlers --------------------------------------------------------------------------------------------
 
 
 @get("/users/{user_id:int}")
@@ -275,9 +269,6 @@ def test_websocket_handler_gets_clients() -> None:
         assert ws.receive_text() == "Hello, user-5!"
 
 
-# --- lifecycle -------------------------------------------------------------------------------------------
-
-
 @asynccontextmanager
 async def lifespan(app: Litestar) -> AsyncIterator[None]:
     events.append(f"app lifespan: started, connected={DI.connected}")
@@ -323,7 +314,6 @@ def test_failed_connect_fails_startup_and_forgets_clients() -> None:
     deps = Dependencies()
     app = make_app(deps, [broken])
 
-    # Litestar's test client raises the failed startup inside an exception group
     with pytest.raises(BaseExceptionGroup) as excinfo:
         with TestClient(app):
             ...
@@ -351,9 +341,6 @@ def test_request_without_lifespan_explains() -> None:
     response = TestClient(app).get("/users/1")
     assert response.status_code == 500
     assert "UserService is not connected: start the app with its lifespan, e.g. `with TestClient(app)`" in response.text
-
-
-# --- misuse ----------------------------------------------------------------------------------------------
 
 
 @get("/users-is-billing")
@@ -385,14 +372,14 @@ def test_client_under_a_reserved_name_is_refused() -> None:
 
 
 @websocket_listener("/listener")
-async def listener(data: str, users: UserService) -> str:  # noqa: WPS110 - Litestar's name of the message
+async def listener(data: str, users: UserService) -> str:  # noqa: WPS110
     return data
 
 
 class Listener(WebsocketListener):
     path = "/listener-class"
 
-    async def on_receive(self, data: str, users: UserService) -> str:  # noqa: WPS110 - Litestar's name of the message
+    async def on_receive(self, data: str, users: UserService) -> str:  # noqa: WPS110
         return data
 
 
@@ -408,7 +395,6 @@ async def unevaluable(amount: Decimal) -> None: ...
 
 
 def test_handler_with_unevaluable_hints_is_left_to_litestar() -> None:
-    # Litestar resolves the name through its signature namespace
     app = make_app(Dependencies(), [unevaluable], signature_namespace={"Decimal": float})
 
     with TestClient(app) as client:
@@ -421,7 +407,7 @@ async def raw(scope: Scope, receive: Receive, send: Send) -> None:
 
 
 @websocket_listener("/echo")
-async def echo(data: str) -> str:  # noqa: WPS110 - Litestar's name of the message
+async def echo(data: str) -> str:  # noqa: WPS110
     return data
 
 
@@ -436,7 +422,6 @@ async def greeting(greeting: NamedDependency[str]) -> str:
 
 
 def test_handlers_without_clients_are_left_to_litestar() -> None:
-    # A callable object has no signature to annotate in place: Litestar reads `users` from the query
     app = make_app(Dependencies(), [raw, echo, greeting])
 
     with TestClient(app) as client:
@@ -449,11 +434,7 @@ def test_handlers_without_clients_are_left_to_litestar() -> None:
     assert events == []
 
 
-# --- the contract ----------------------------------------------------------------------------------------
-
-
 def contract_app(container: Dependencies, handler: Callable[..., Any]) -> Litestar:
-    # `debug` puts the error of a handler into the response
     return make_app(container, [get("/")(handler)], debug=True)
 
 
@@ -473,5 +454,4 @@ async def contract_run(app: Litestar, lifespan: bool) -> AsyncIterator[Callable[
 
 
 async def test_keeps_the_integration_contract() -> None:
-    # A plain Framework: Litestar provides dependencies by name, so the case of a dependency is skipped
     await check(_LITESTAR, contract_app, contract_run)

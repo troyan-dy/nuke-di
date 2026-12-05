@@ -48,7 +48,6 @@ class Untouched(Client):
 
 
 async def test_zero_timeout_expires_before_the_client_runs(caplog: pytest.LogCaptureFixture) -> None:
-    # As `asyncio.wait_for(..., timeout=0)` did: the client's coroutine is not even started
     Untouched.touched = False
     dep = Dependencies(settings=DependenciesSettings(connect_timeout=0))
     dep.resolve(Untouched)

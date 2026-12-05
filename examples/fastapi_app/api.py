@@ -10,16 +10,15 @@ from fastapi_app.clients import UserCache
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # Runs inside the connected container: its startup code sees every client connected
     print("app: started")
     try:
         yield
     finally:
-        print("app: stopping")  # the clients are still connected here
+        print("app: stopping")
 
 
 app = FastAPI(lifespan=lifespan)
-setup(app)  # before the routes: clients connect on startup, disconnect on shutdown
+setup(app)
 
 
 @app.get("/users/{user_id}")
@@ -31,7 +30,6 @@ async def get_user(user_id: int, cache: UserCache) -> str:
 
 
 async def current_user(x_user_id: Annotated[int, Header()], cache: UserCache) -> str:
-    # A dependency takes clients by type hint, the same way as a route
     name = cache.get(x_user_id)
     if name is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="unknown X-User-Id")

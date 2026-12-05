@@ -18,7 +18,6 @@ class FakeDatabase(Database):
 
 @pytest.fixture
 async def mailer() -> AsyncIterator[Any]:
-    # Replaced before the broker starts: the worker's startup resolves the clients; a Replacement is never connected
     with DI.override(Database, FakeDatabase()), DI.override(Mailer) as mailer:
         await broker.startup()
         try:
@@ -55,7 +54,6 @@ async def test_admin_is_notified_after_the_reports(mailer: Any) -> None:
 
 
 async def test_task_without_the_worker_is_not_connected() -> None:
-    # No broker.startup(): an InMemoryBroker runs the task anyway, and the client is missing
     task = await send_report.kiq(7)
     task_result = await task.wait_result()
 
@@ -64,7 +62,6 @@ async def test_task_without_the_worker_is_not_connected() -> None:
 
 
 async def test_task_called_directly() -> None:
-    # The function stays a function: clients are passed by hand, without a broker
     reports = AsyncMock(spec=Reports)
     reports.send_weekly.return_value = "tester"
 

@@ -21,7 +21,6 @@ class Database(Client):
         self._connection: sqlite3.Connection | None = None
 
     async def connect(self) -> None:
-        # isolation_level=None: autocommit, every statement is its own transaction
         self._connection = sqlite3.connect(self.path, isolation_level=None)
         print("database: connected")
 
@@ -54,7 +53,6 @@ class TaskQueue(Client):
         self._db = db
 
     async def connect(self) -> None:
-        # Database is connected first: it is a dependency
         self._db.connection.execute(
             "CREATE TABLE IF NOT EXISTS tasks ("
             " id INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -73,7 +71,6 @@ class TaskQueue(Client):
         return cursor.lastrowid
 
     async def claim(self) -> Task | None:
-        # One statement, so two consumers on the same file never claim the same task
         row = self._db.connection.execute(
             "UPDATE tasks SET status = 'running'"
             " WHERE id = (SELECT id FROM tasks WHERE status = 'pending' ORDER BY id LIMIT 1)"

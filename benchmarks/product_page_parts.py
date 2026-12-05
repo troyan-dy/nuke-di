@@ -10,19 +10,15 @@ from compare_trees import PRODUCT_PAGE_TREE
 from product_page_svg import Drawing
 from suite.table import fmt
 
-# The text of a box and of a bar sits this far below its top
 _BOX_BASELINE: Final = 16
 _BAR_BASELINE: Final = 13
-# A library within this ratio of nuke-di takes the same time
 _SAME_WITHIN: Final = 1.05
 
-# Where the edges start and end
 _LEAVES_RIGHT: Final = geometry.CONNECTIONS.right
 _FEATURES_LEFT: Final = geometry.FEATURE_COLUMN.left
 _FEATURES_RIGHT: Final = geometry.FEATURE_COLUMN.right
 _API_LEFT: Final = geometry.API_COLUMN.left
 
-# A bar: its label, its seconds and whether it is nuke-di's
 BarRow: TypeAlias = tuple[str, float, bool]
 
 
@@ -68,7 +64,6 @@ class ProductPage(Drawing):
                 rx=7,
             )
         if column is not geometry.API_COLUMN:
-            # The connect() time as a strip inside the box
             strip = width * PRODUCT_PAGE_TREE[name].connect / geometry.FULL_BOX
             self.rect(
                 class_="load",
@@ -86,7 +81,6 @@ class ProductPage(Drawing):
             self._row(row, top + number * geometry.BAR_STEP, scale, ours)
 
     def _edges(self, tops: dict[str, float]) -> None:
-        # Every edge joins the middles of the sides of two boxes
         half = geometry.BOX_H / 2
         api = (_API_LEFT, tops[geometry.ROOT_CLIENT] + half)
         for feature in geometry.FEATURES:
@@ -98,7 +92,6 @@ class ProductPage(Drawing):
     def _box_text(self, name: str, column: geometry.Column, top: float) -> None:
         milliseconds = PRODUCT_PAGE_TREE[name].connect * 1000
         api = column is geometry.API_COLUMN
-        # The API in its own colors, a little further from the edges
         padding = 10 if api else 9
         baseline = top + _BOX_BASELINE
         self.text(

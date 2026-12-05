@@ -16,7 +16,6 @@ from nuke_di import Client, Dependencies
 from tests.sequences import repeated
 
 THREADS = 8
-# Long enough for every other thread to reach resolve() while the first one is still inside an `__init__`
 SLEEP = 0.01
 
 
@@ -63,7 +62,7 @@ def run_threads(targets: list[Callable[[], Any]]) -> list[Any]:
         barrier.wait()
         try:
             outcomes[index] = target()
-        except BaseException as exc:  # the thread reports what it raised
+        except BaseException as exc:
             outcomes[index] = exc
 
     threads = [threading.Thread(target=run, args=numbered) for numbered in enumerate(targets)]
@@ -191,7 +190,6 @@ def test_override_blocks_on_different_containers_are_independent() -> None:
     outcomes = run_threads(targets)
 
     assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
-    # No instance was made and neither container registered a client
     assert (Slow.instances, first.clients, second.clients) == (0, {}, {})
 
 
@@ -216,7 +214,6 @@ def test_flush_from_a_thread_is_serialized_with_resolve() -> None:
     )
 
     assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
-    # Whatever the order, every registered client is a complete tree
     clients = deps.clients
     for client in clients.values():
         if isinstance(client, ConsumerA | ConsumerB):
@@ -285,6 +282,4 @@ async def test_resolve_after_a_concurrent_connect_is_refused() -> None:
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="a build with the GIL")
 def test_the_gil_is_off_on_a_free_threaded_build() -> None:
-    # The free-threaded CI job runs with PYTHON_GIL=0: the threads of this module really run in parallel there
-    # 3.13+: mypy and pyright check against 3.11
     assert not sys._is_gil_enabled()  # type: ignore[attr-defined, unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]

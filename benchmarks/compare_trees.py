@@ -29,13 +29,6 @@ class Node(NamedTuple):
     dependencies: tuple[str, ...] = ()
 
 
-# The backend of an online shop's product page, a tree as wide as a real service's: the HTTP API needs four
-# features, and every feature its own four connections, gRPC clients of other services, Kafka, Elasticsearch,
-# Redis. Connected
-# one after another, the startup is the sum, 3.37 s; along the longest chain, PaymentsClient → Checkout →
-# ProductPageApi or EventsProducer → Personalization → ProductPageApi, it is 0.33 s. To stop, the longest chain is
-# ProductPageApi → Checkout → PaymentsClient, 0.36 s; layer by layer, every layer waiting for its slowest client,
-# it is 0.65 s, since Checkout and EventsProducer stop slowly in different layers
 _PRODUCT_PAGE_ROWS: Final = (
     ("CatalogClient", 0.25, 0.01, ()),
     ("PricesClient", 0.2, 0.01, ()),
@@ -46,12 +39,10 @@ _PRODUCT_PAGE_ROWS: Final = (
     ("DeliveryClient", 0.2, 0.01, ()),
     ("LoyaltyClient", 0.15, 0.01, ()),
     ("PromotionsClient", 0.2, 0.01, ()),
-    # Finishes the orders in flight before it stops
     ("Checkout", 0.02, 0.3, ("PaymentsClient", "DeliveryClient", "LoyaltyClient", "PromotionsClient")),
     ("UsersClient", 0.2, 0.01, ()),
     ("RecommendationsClient", 0.25, 0.01, ()),
     ("FavoritesClient", 0.15, 0.01, ()),
-    # Flushes the messages it has buffered
     ("EventsProducer", 0.3, 0.3, ()),
     ("Personalization", 0.02, 0.005, ("UsersClient", "RecommendationsClient", "FavoritesClient", "EventsProducer")),
     ("Elasticsearch", 0.25, 0.01, ()),
@@ -82,8 +73,6 @@ def product_page() -> type[Client]:
 
 
 def allow_recursion(size: int) -> None:
-    # dishka, wireup and injector recurse once per level of the tree, and dependency-injector does on 3.11, which the
-    # default limit stops before a chain of 1000; nuke-di does not recurse, the limit is raised for the others
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 4 * size + 1000))
 
 

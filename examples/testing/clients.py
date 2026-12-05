@@ -60,7 +60,7 @@ class Queue(Client):
         print("queue: disconnected")
 
     async def get(self) -> str:
-        await asyncio.sleep(0.5)  # waiting for the next message
+        await asyncio.sleep(0.5)
         return f"user{next(self._ids)}@example.com"
 
 

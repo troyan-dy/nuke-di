@@ -10,8 +10,6 @@ from suite.trees import Tree
 
 from nuke_di import Client
 
-# Slow connections: `start(root)` connects every client of the tree through the library's async lifecycle and
-# returns the shutdown
 Stop: TypeAlias = Callable[[], Awaitable[None]]
 Start: TypeAlias = Callable[[type[Client]], Awaitable[Stop]]
 
@@ -27,9 +25,6 @@ class Library:
     package: str
     cold: Callable[[Tree], object]
     warm: Callable[[Tree], Callable[[], object]]
-    # Decorates the classes of a tree the way the library wants them, once, as a user does at import
     prepare: Callable[[Tree], None] = lambda tree: None
-    # None: the library has no async lifecycle
     start: Start | None = None
-    # The startup with the root's arguments got by `asyncio.gather()` by hand, for the lazy containers
     start_gathered: Start | None = None

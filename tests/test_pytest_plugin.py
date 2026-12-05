@@ -2,7 +2,6 @@ from collections.abc import Callable
 
 import pytest
 
-# The inner sessions load the plugin through its `pytest11` entry point, like any project that installs nuke-di
 INI = """
 [pytest]
 asyncio_mode = auto

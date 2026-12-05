@@ -17,7 +17,6 @@ from suite.measure import Measurement, collect, timed
 from suite.shapes import deep
 from suite.trees import client
 
-# A run of the clients without the container: the seconds it took
 _Seconds: TypeAlias = Coroutine[Any, Any, float]
 Reference: TypeAlias = Callable[[list[Any]], _Seconds]
 
@@ -84,14 +83,12 @@ def _tree_figures(
     library: list[float] = []
     direct: list[float] = []
     overhead = collect(partial(connect_sample, roots, library, direct, ideal), repeat)
-    # The warm-up is the first figure of both lists
     yield Measurement("connect() + disconnect()", shape, size, library[1:])
     yield Measurement("connect() + disconnect(), ideal: coroutines awaited directly", shape, size, direct[1:])
     yield Measurement("connect() + disconnect(), overhead above the ideal", shape, size, overhead)
 
 
 def _application_figures(repeat: int, critical_path: Reference) -> Iterator[Measurement]:
-    # The sleeps are the figure here, not the scheduling, so nothing is per client
     library: list[float] = []
     direct: list[float] = []
     above = collect(partial(connect_sample, [Api], library, direct, critical_path), repeat)

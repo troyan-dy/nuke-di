@@ -13,10 +13,8 @@ from typing import Any, TypeAlias
 
 from suite.measure import Measurement
 
-# Seconds per request of `repeat` samples: benchmarks/run.py `request_samples(app, path, repeat)`
 _Samples: TypeAlias = Coroutine[Any, Any, list[float]]
 RequestSamples: TypeAlias = Callable[[Any, str, int], _Samples]
-# The `get()` of an HTTP client
 Get: TypeAlias = Callable[[str], Awaitable[object]]
 
 

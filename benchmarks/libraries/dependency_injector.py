@@ -23,7 +23,6 @@ def root_provider(tree: Tree) -> Any:
     container = containers.DynamicContainer()
     made: dict[str, Any] = {}
     for client_class in tree.clients:
-        # The library reads no annotation: the user names the provider of every argument
         provider = providers.Singleton(client_class, **_wired(client_class, made))
         setattr(container, client_class.__name__, provider)
         made[client_class.__name__] = provider
@@ -68,7 +67,6 @@ async def start(root: type[Client]) -> Stop:
 
 
 def _resource(client_class: type[Client], made: dict[type[Client], Any]) -> Any:
-    # A `Resource` per client, its arguments named by hand as every provider of the library
     hints = init_arguments(client_class)
     arguments = {name: made[hint] for name, hint in hints.items()}
     return providers.Resource(lifecycle(client_class), **arguments)

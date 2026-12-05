@@ -12,9 +12,8 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Final, TypeVar
 
-# The 95th percentile: the 19th of the 20 cut points that split the samples into twentieths
-_PERCENTILES: Final = 20
-_P95: Final = 18
+_QUANTILE_BUCKETS: Final = 20
+_P95_CUTPOINT_INDEX: Final = 18
 
 SampleT = TypeVar("SampleT")
 
@@ -27,15 +26,11 @@ class Measurement:
 
     scenario: str
     shape: str
-    # The number of clients, the "n" of the JSON
     size: int | None
     samples: list[float]
     unit: str = "s"
-    # Whether `median / size` means something: not for a cache hit, which does not depend on the tree
     per_client: bool = True
-    # The library measured, in a comparison (benchmarks/compare.py)
     library: str | None = None
-    # Why there are no samples, e.g. a RecursionError of the library on a deep tree
     error: str | None = None
 
     @property
@@ -46,7 +41,7 @@ class Measurement:
     def p95(self) -> float:
         if len(self.samples) < 2:
             return max(self.samples)
-        return statistics.quantiles(self.samples, n=_PERCENTILES, method="inclusive")[_P95]
+        return statistics.quantiles(self.samples, n=_QUANTILE_BUCKETS, method="inclusive")[_P95_CUTPOINT_INDEX]
 
     @property
     def per_client_value(self) -> float | None:

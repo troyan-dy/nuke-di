@@ -10,7 +10,6 @@ from nuke_di import Client, Dependencies
 from suite.measure import Measurement, measured
 from suite.shapes import mixed
 
-# The calls per sample of a call that takes nanoseconds
 _CALLS: Final = 100_000
 
 
@@ -60,9 +59,7 @@ def overrides_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
         shape = "mixed, a leaf replaced"
 
         samples = measured(repeat, mock_cycle, 1, Dependencies(), leaf, tree.root)
-        # The autospec of mock() costs the same at every N
         yield Measurement("flush() + mock() + resolve()", shape, size, samples, per_client=False)
 
-        # override() needs a container without resolved clients and flushes it on exit
         samples = measured(repeat, override_cycle, 1, Dependencies(), leaf, leaf(), tree.root)
         yield Measurement("override() block + resolve()", shape, size, samples)

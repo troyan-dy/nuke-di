@@ -69,9 +69,6 @@ async def connected(client_class: type[Client]) -> Dependencies:
     return deps
 
 
-# #54: the state in the message
-
-
 async def test_resolve_inject_mock_override_name_the_call_and_the_state() -> None:
     deps = await connected(Users)
 
@@ -167,9 +164,6 @@ def test_init_error_of_a_root_has_no_path() -> None:
         Dependencies().resolve(Strict)
 
 
-# #55: a class that is not a client
-
-
 @pytest.mark.parametrize(
     ("not_a_client", "name"),
     [
@@ -186,7 +180,6 @@ def test_resolve_refuses_what_is_not_a_client(not_a_client: Any, name: str) -> N
 
 
 def test_inject_leaves_a_non_client_argument_to_the_caller() -> None:
-    # `Settings` is not a client, so inject() leaves the argument alone, as it does with `user_id: int`
     def handler(settings: Settings) -> None: ...
 
     injected = Dependencies().inject(handler)
@@ -232,9 +225,6 @@ def test_a_non_client_is_refused_before_connect() -> None:
     assert not deps.clients
 
 
-# #64: unambiguous names
-
-
 async def test_two_clients_with_one_name_are_told_apart_by_module(caplog: pytest.LogCaptureFixture) -> None:
     billing = other_module_client("Database")
 
@@ -268,7 +258,6 @@ def test_two_clients_with_one_name_are_told_apart_in_the_path() -> None:
     assert str(excinfo.value) == (
         'Argument "pool" of "Broken.__init__" is int, which is not a client (resolving Root -> Broken)'
     )
-    # The container holds the Replacement of the other `Database`, so the resolved one is named in full
     deps = Dependencies()
     deps.resolve(Database)
     deps.mock(billing)

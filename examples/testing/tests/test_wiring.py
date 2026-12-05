@@ -16,7 +16,7 @@ def test_entrypoint_resolves(entrypoint: Callable[..., object]) -> None:
 
 
 class Audit(Client):
-    def __init__(self, db: Database, table: str) -> None:  # `table` is not a client and has no default
+    def __init__(self, db: Database, table: str) -> None:
         self.db = db
         self.table = table
 

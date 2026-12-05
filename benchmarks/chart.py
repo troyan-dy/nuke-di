@@ -27,10 +27,8 @@ JSON: Final = ROOT / "docs" / "benchmarks" / "compare-py3.11.json"
 PNG: Final = ROOT / "docs" / "benchmarks" / "compare.png"
 
 _CHARTED: Final = tuple(figure for figure in FIGURES if figure.chart)
-# Inches, and the dots per inch of the PNG
 _SIZE: Final = (14, 4.6)
 _DPI: Final = 160
-# The text of the figure starts flush with the panels
 _MARGIN: Final = 0.135
 _MARGINS: Final[Mapping[str, float]] = MappingProxyType(
     {

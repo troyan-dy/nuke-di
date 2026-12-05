@@ -23,7 +23,6 @@ class PlainDatabase:
     """
 
 
-# async, as the binding of nuke-di: a sync dependency would run in a threadpool
 async def get_db() -> PlainDatabase:
     return PlainDatabase()
 
@@ -48,7 +47,6 @@ async def without_dependencies() -> dict[str, bool]:
     return {"ok": True}
 
 
-# The Shape column, the application and the path of every row
 ROWS: Final = (
     ("a client through nuke-di", nuke_app, "/nuke"),
     ("a plain FastAPI Depends()", plain_app, "/depends"),

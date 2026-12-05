@@ -44,7 +44,6 @@ async def _override(framework: Framework, make_app: Any, run: Any) -> None:
         _events.append(greeter.greet())
 
     container = Dependencies()
-    # After the app is set up: an integration resolves the clients on startup, not before
     app = make_app(container, handler)
     with container.override(Store, ReplacementStore()):
         async with run(app, True) as send:

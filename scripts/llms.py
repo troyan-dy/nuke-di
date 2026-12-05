@@ -15,7 +15,6 @@ from typing import Final
 
 from llms_pages import BLOB_URL, RAW_URL, README, ROOT, documentation, full_page, page_text, without_navigation
 
-# The guide in reading order; tests/test_llms.py fails when a page of docs/guide/ is missing here
 GUIDE: Final = (
     "clients",
     "container",
@@ -48,9 +47,7 @@ functions again after a flush or disconnect. Use `@entrypoint`
 for a module that takes no launch arguments. The application or framework owns process options, signals and
 background tasks."""
 
-# Every source, relative to the root: the README, then the guide
 SOURCES: Final = (README, *(f"docs/guide/{page}.md" for page in GUIDE))
-# The entries of the index beyond the documentation: the title, the path and what it is
 OPTIONAL: Final = (
     ("The whole documentation in one file", "llms-full.txt", "the README and the guide above, concatenated"),
     ("Agent Skill", "skills/nuke-di/SKILL.md", "the model, the recipes and what not to write, on one page"),
@@ -71,7 +68,6 @@ def full() -> str:
 
 def index() -> str:
     lines = without_navigation(README, page_text(README))
-    # The first line of the pitch
     summary = next(filter(None, lines[1:]))
     return "\n".join(
         [
@@ -125,7 +121,7 @@ def _stale(generated: dict[str, str]) -> list[str]:
     return stale
 
 
-def main(argv: list[str]) -> int:  # pragma: no cover - exercised by tests/test_llms.py through outputs()
+def main(argv: list[str]) -> int:  # pragma: no cover
     generated = outputs()
     if argv == ["--check"]:
         stale = _stale(generated)

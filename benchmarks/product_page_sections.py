@@ -17,7 +17,6 @@ DISHKA: Final = "dishka"
 WIREUP: Final = "wireup"
 DEPENDENCY_INJECTOR: Final = "dependency-injector"
 
-# The median of a library and a scenario
 Figures = Mapping[tuple[str, str], float]
 
 _OPENING: Final = (

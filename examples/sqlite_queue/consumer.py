@@ -7,7 +7,7 @@ from sqlite_queue.clients import Task, TaskQueue
 
 async def process(task: Task) -> None:
     print(f"consumer: processing task {task.id} ({task.payload})")
-    await asyncio.sleep(0.5)  # stand-in for the work
+    await asyncio.sleep(0.5)
 
 
 @entrypoint

@@ -14,7 +14,6 @@ from suite.measure import Measurement
 SIZES: Final = (10, 100, 1000)
 REPEAT: Final = 20
 
-# A scenario takes the sizes and the repeats and yields its figures
 Scenario: TypeAlias = Callable[[list[int], int], Iterator[Measurement]]
 
 

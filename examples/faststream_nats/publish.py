@@ -20,8 +20,6 @@ class Nats(Client):
         self._broker: NatsBroker | None = None
 
     async def connect(self) -> None:
-        # A one-off publisher needs no reconnects: one more attempt, then a NATS that is down fails the job,
-        # instead of nats-py trying 60 times until CONNECT_TIMEOUT_SECONDS
         broker = NatsBroker(self.servers, max_reconnect_attempts=1)
         await broker.connect()
         self._broker = broker

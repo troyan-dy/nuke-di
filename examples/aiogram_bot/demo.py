@@ -22,7 +22,6 @@ async def main() -> None:
             message("/stats", user_id=8, first_name="Grace", update_id=4),
         ],
     )
-    # One update after another, so the polling stops after the last reply
     await dp.start_polling(Bot("42:DEMO", session=telegram), handle_as_tasks=False)
 
 

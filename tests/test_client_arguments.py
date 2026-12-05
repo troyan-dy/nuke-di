@@ -87,7 +87,6 @@ DeclaredSignature.__init__.__signature__ = inspect.Signature(  # type: ignore[at
 
 
 class ClassSignature(Client):
-    # `inspect.signature(ClassSignature)` would report it; the container reads `__init__` itself
     __signature__ = inspect.Signature([inspect.Parameter("other", inspect.Parameter.KEYWORD_ONLY)])
 
     def __init__(self, db: Database) -> None:
@@ -231,7 +230,7 @@ def test_keyword_only_dataclass() -> None:
 
 def test_future_annotations() -> None:
     namespace: dict[str, Any] = {"Client": Client, "Database": Database}
-    exec(  # noqa: S102, WPS421 - a module written with string annotations, as real code is
+    exec(  # noqa: S102, WPS421
         "from __future__ import annotations\n"
         "class Service(Client):\n"
         "    def __init__(self, db: Database, retries: int = 3) -> None:\n"

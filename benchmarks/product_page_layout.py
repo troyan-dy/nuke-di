@@ -25,14 +25,11 @@ class Column(NamedTuple):
 
 
 ROOT_CLIENT: Final = "ProductPageApi"
-# The features of the product page, the middle column
 FEATURES: Final = PRODUCT_PAGE_TREE[ROOT_CLIENT].dependencies
 WIDTH: Final = 880
-# The margin of the text on the left, and of the rule over the bars on both sides
 MARGIN: Final = 24
 HEADING_Y: Final = 32
 NOTE_Y: Final = 52
-# The three columns of the tree, from the left: the connections, the features and the API
 _COLUMN_ROWS: Final = (
     (24, 210, "leaf", "Connections"),
     (330, 170, "feature", "Features"),
@@ -44,22 +41,16 @@ BOX_H: Final = 24
 STEP: Final = 28
 GAP: Final = 18
 TREE_TOP: Final = 92
-# The headings of the columns sit this far above the tree
 _COLUMN_GAP: Final = 12
 COLUMN_Y: Final = TREE_TOP - _COLUMN_GAP
-# The bars, startup and shutdown on one scale; the longest leaves room on its right for its figure and ratio
 BAR_X: Final = 300
 _VALUE_ROOM: Final = 165
 BAR_MAX: Final = WIDTH - BAR_X - _VALUE_ROOM
 BAR_H: Final = 18
 BAR_STEP: Final = 26
-# The connect() time that fills a box
 FULL_BOX: Final = 0.3
-# A client that takes this long to stop is outlined: it is what the shutdowns differ by
 SLOW_STOP: Final = 0.1
-# The heading of a section of bars and the note under it, above its first bar
 HEADING_GAP: Final = 22
-# The rule over the bars sits this far above their heading
 RULE_GAP: Final = 24
 _BARS_GAP: Final = 56
 _NOTE_HEIGHT: Final = 40
@@ -70,7 +61,6 @@ def _stops_slowly(name: str) -> bool:
     return PRODUCT_PAGE_TREE[name].disconnect >= SLOW_STOP and name != ROOT_CLIENT
 
 
-# The clients outlined in the tree
 SLOW_TO_STOP: Final = tuple(filter(_stops_slowly, PRODUCT_PAGE_TREE))
 
 
@@ -119,7 +109,6 @@ def layout(boxes: dict[str, float], startup: int, shutdown: int) -> Layout:
     """
     The tree whose boxes start at `boxes`, then the bars of `startup` and of `shutdown` libraries below it.
     """
-    # The last connection is the lowest box of the tree
     bars_top = max(boxes.values()) + BOX_H + _BARS_GAP
     startup_top = bars_top + HEADING_GAP
     shutdown_heading = startup_top + startup * BAR_STEP + HEADING_GAP

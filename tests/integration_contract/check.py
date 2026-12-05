@@ -11,7 +11,6 @@ from nuke_di.core import Dependencies
 from tests.integration_contract.cases import _dependency, _failed_connect, _handler, _not_connected, _override
 from tests.integration_contract.outcomes import Send, _events
 
-# A case of the contract, called with (framework, make_app, run)
 _Case: TypeAlias = Callable[[Framework, Any, Any], Awaitable[None]]
 
 
@@ -39,7 +38,6 @@ async def check(
     for case in cases:
         _events.clear()
         try:
-            # The cases share their clients, so they run one at a time
             await _run_case(case, framework, make_app, run)
         except Exception as exc:
             name = case.__name__.lstrip("_")
@@ -53,5 +51,4 @@ async def _run_case(case: _Case, framework: Framework, make_app: Any, run: Any) 
     try:
         await case(framework, make_app, run)
     except SystemExit as exc:
-        # An integration must not terminate the server process for a failed startup.
         raise AssertionError(f"a SystemExit escaped the app, which a server cannot report: {exc!r}") from exc

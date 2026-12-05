@@ -4,12 +4,12 @@ from startup_failures.clients import Postgres
 
 
 class Cache(Client):
-    def __init__(self, url: str) -> None:  # a setting without a default: not a client, nothing to inject
+    def __init__(self, url: str) -> None:
         self.url = url
 
 
 class Audit(Client):
-    def __init__(self, pg) -> None:  # type: ignore[no-untyped-def]  # the type hint is missing
+    def __init__(self, pg) -> None:  # type: ignore[no-untyped-def]
         self.pg = pg
 
 
@@ -20,7 +20,7 @@ class Orders(Client):
 
 
 class Payments(Client):
-    def __init__(self, orders: Orders) -> None:  # Orders needs Payments, Payments needs Orders
+    def __init__(self, orders: Orders) -> None:
         self.orders = orders
 
 
@@ -34,8 +34,8 @@ def main() -> None:
     for root in (Checkout, Audit, Orders):
         deps = Dependencies()
         try:
-            deps.resolve(root)  # fails here: connect() is never reached
-        except InvalidSignatureError as exc:  # CircularDependencyError is one too
+            deps.resolve(root)
+        except InvalidSignatureError as exc:
             print(f"{type(exc).__name__}: {exc}")
 
 

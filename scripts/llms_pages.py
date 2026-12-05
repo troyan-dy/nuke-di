@@ -13,12 +13,9 @@ ROOT: Final = Path(__file__).resolve().parent.parent
 BLOB_URL: Final = "https://github.com/troyan-dy/nuke-di/blob/master/"
 RAW_URL: Final = "https://raw.githubusercontent.com/troyan-dy/nuke-di/master/"
 README: Final = "README.md"
-# A link of the README to a page of the guide
 _GUIDE_LINK: Final = re.compile(rf"\]\({re.escape(BLOB_URL)}docs/guide/([\w-]+)\.md\)")
-# A Markdown link: its target, and its text and target
 _LINK: Final = re.compile(r"\]\(([^)\s]+)\)")
 _LINK_TEXT: Final = re.compile(r"\[([^\]]+)\]\([^)]+\)")
-# An entry of a list that links a page and says what it is
 _DESCRIBED: Final = re.compile(r"- \[[^\]]+\]\([^)]+\): (.+)")
 _ENTRY: Final = re.compile(r"\n(?=- )")
 
@@ -35,7 +32,6 @@ def absolute(target: str, source: str) -> str:
     if not path:
         return f"{BLOB_URL}{source}#{anchor}"
     resolved = posixpath.normpath(PurePosixPath(source).parent / path)
-    # A link to the root of the repository: normpath() calls it "."
     resolved = "" if resolved == "." else resolved
     return f"{BLOB_URL}{resolved}{hash_}{anchor}"
 
@@ -52,9 +48,7 @@ def without_navigation(source: str, text: str) -> list[str]:
     """
     lines = text.splitlines()
     if source != README:
-        # The title, then the way back to the README and the blank line under it (tests/test_docs.py keeps them there)
         return [*lines[:2], *lines[4:]]
-    # The title, then the badges and the blank lines around them up to the pitch
     for number, line in enumerate(lines):
         if number and line[:1] not in {"", "["}:
             return [lines[0], "", *lines[number:]]
@@ -74,7 +68,6 @@ def full_page(source: str) -> str:
             lines.append(line)
         else:
             lines.append(_LINK.sub(link, line))
-    # One blank line between pages, whatever a page ends with
     while lines and not lines[-1]:
         lines.pop()
     return "{}\n".format("\n".join(lines))
@@ -100,7 +93,5 @@ def _descriptions(entry: str) -> dict[str, str]:
     linked = _GUIDE_LINK.findall(text)
     match = _DESCRIBED.match(text)
     if match is None or len(linked) != 1:
-        # A page that shares its entry with others gets no description
         return dict.fromkeys(linked, "")
-    # A link inside a description keeps only its text: an item of the index is one link
     return dict.fromkeys(linked, _LINK_TEXT.sub(r"\1", match.group(1)))

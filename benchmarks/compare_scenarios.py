@@ -17,7 +17,6 @@ from suite.trees import Tree, built, shape_label
 COLD_START: Final = "cold: container, registration, root"
 WARM: Final = "warm: the root again"
 _RECURSION_ERROR: Final = "RecursionError"
-# Real type hints, then the strings that `from __future__ import annotations` makes of them
 _HINTS: Final = (False, True)
 
 
@@ -44,7 +43,6 @@ def cold_sample(library: Library, build: Callable[[], Tree]) -> float:
 
 
 def cold_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
-    # The string-annotation trees as well: most code bases have `from __future__ import annotations`
     for strings in _HINTS:
         for shape, size, library in itertools.product(SHAPES, sizes, LIBRARIES):
             yield _cold(library, shape, strings, size, repeat)

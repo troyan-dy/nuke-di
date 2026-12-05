@@ -1,4 +1,3 @@
-# String annotations on purpose: every endpoint below goes through evaluating them
 from __future__ import annotations
 
 import gc
@@ -22,16 +21,12 @@ from nuke_di.fastapi.bindings import _FASTAPI
 from tests.integration_contract.check import check
 from tests.sequences import repeated
 
-# How a client connected and disconnected: (name, connect outcome, disconnect outcome)
-
 if TYPE_CHECKING:
     from decimal import Decimal
 
 events: list[str] = []
 
-# FastAPI 0.14x applies included routers lazily instead of copying their routes
 LAZY_INCLUDES = hasattr(fastapi_routing, "_IncludedRouter")
-# FastAPI 0.11x and later run the lifespan of a router included into another app
 MERGES_LIFESPANS = hasattr(fastapi_routing, "_merge_lifespan_context")
 
 
@@ -94,9 +89,6 @@ def make_app(deps: Dependencies, **kwargs: Any) -> FastAPI:
     app = FastAPI(**kwargs)
     setup(app, deps)
     return app
-
-
-# --- endpoints -------------------------------------------------------------------------------------------
 
 
 async def greet(user_id: int, users: UserService) -> str:
@@ -172,9 +164,6 @@ def test_arguments_of_the_same_type_share_a_client() -> None:
         assert client.get("/").json() is True
 
 
-# --- dependencies ----------------------------------------------------------------------------------------
-
-
 async def current_user(users: UserService) -> AsyncIterator[str]:
     try:
         yield await users.greet(1)
@@ -187,7 +176,7 @@ async def me(user: Annotated[str, Depends(current_user)]) -> str:
     return user
 
 
-async def me_by_default(user: str = Depends(current_user)) -> str:  # noqa: WPS404 - the default bind() reads
+async def me_by_default(user: str = Depends(current_user)) -> str:  # noqa: WPS404
     return user
 
 
@@ -245,9 +234,6 @@ def test_dependency_overrides_still_apply() -> None:
 
     with TestClient(app) as client:
         assert client.get("/").json() == "overridden"
-
-
-# --- container -------------------------------------------------------------------------------------------
 
 
 def test_override_before_startup() -> None:
@@ -344,7 +330,7 @@ def test_app_include_router_dependencies_get_clients() -> None:
 
 def test_router_of_another_container_is_refused() -> None:
     app = make_app(Dependencies())
-    module_router = ClientRouter()  # bound to DI, e.g. declared in a module
+    module_router = ClientRouter()
     outer = ClientRouter(container=Dependencies())
 
     expected = r"the router fills clients from another container than this app"
@@ -536,9 +522,6 @@ def test_request_without_lifespan_explains() -> None:
         TestClient(app).get("/users/1")
 
 
-# --- misuse ----------------------------------------------------------------------------------------------
-
-
 async def plain(users: UserService) -> None: ...
 
 
@@ -592,7 +575,6 @@ def audited(*class_names: str) -> list[str]:
 
 
 def make_nested_app(deps: Dependencies) -> FastAPI:
-    # The same functions on every container, in routes and dependencies of included and nested routers
     app = make_app(deps)
     inner = ClientRouter(container=deps, dependencies=[Depends(database_audit)])
     inner.get("/users/{user_id}")(greet)
@@ -621,8 +603,6 @@ def served(client: TestClient) -> list[str]:
 
 
 def test_included_routes_of_an_app_built_before_another_container() -> None:
-    # FastAPI 0.137+ reads the signatures of included routes on the app's first request, after the second
-    # container has bound the same functions
     second = Dependencies()
     first_app = make_nested_app(Dependencies())
     second_app = make_nested_app(second)
@@ -632,7 +612,6 @@ def test_included_routes_of_an_app_built_before_another_container() -> None:
     with second.override(Database, FakeDatabase()), TestClient(second_app) as client:
         assert served(client) == ["Hello, alice!", "Hello, alice!", "alice", "Hello, alice!: Hello, alice!"]
 
-    # Once per request: FastAPI caches the dependency within it
     assert audits() == audited("Database", "FakeDatabase")
 
 
@@ -667,7 +646,6 @@ def served_by_api(client: TestClient) -> list[str]:
 
 @pytest.mark.skipif(not MERGES_LIFESPANS, reason="FastAPI runs the lifespan of an included router")
 def test_router_of_an_app_included_into_another_app() -> None:
-    # Served by `root`, started by the lifespan of `api` that FastAPI merges into it
     root = FastAPI()
     root.include_router(make_api(Dependencies()).router)
 
@@ -686,7 +664,6 @@ def test_routes_of_an_app_served_by_another_app() -> None:
 
 @pytest.mark.parametrize("set_up", [True, False], ids=["set up", "plain"])
 def test_mounted_app_sharing_functions_with_its_parent(set_up: bool) -> None:
-    # Starlette runs the lifespan of the parent only: the mounted app gets the clients the parent started
     deps = Dependencies()
     parent = make_api(deps)
     child = make_app(deps) if set_up else FastAPI()
@@ -713,7 +690,6 @@ def test_app_without_setup_on_a_running_container() -> None:
 
 
 def test_app_without_setup_while_two_containers_run_explains() -> None:
-    # Two apps fill the function, each from its container: an app without setup() cannot tell which is its own
     plain = FastAPI()
     plain.get("/users/{user_id}")(greet)
 
@@ -734,7 +710,6 @@ async def own_user(user: Annotated[str, Depends(overriding_user)]) -> str:
 
 
 def test_dependency_overrides_on_two_containers_at_once() -> None:
-    # FastAPI reads the signature of an override on every request, after the second container bound it too
     second = Dependencies()
     first_app = make_api(Dependencies())
     second_app = make_api(second)
@@ -792,7 +767,6 @@ async def priced(amount: Annotated[int, Depends(price)], users: UserService) -> 
 
 
 def test_dependency_with_unevaluable_hints_is_left_to_fastapi() -> None:
-    # `Decimal` exists only for type checkers: FastAPI ignores the return type of a dependency, so do we
     app = make_app(Dependencies())
     app.get("/")(priced)
 
@@ -805,8 +779,6 @@ async def greeting_of(users: UserService) -> str:
 
 
 async def merged_context(request: Request, greeting: str = Depends(greeting_of)) -> Decimal:  # noqa: WPS404
-    # The shape of Strawberry's GraphQLRouter, which wraps the user's context getter in a dependency whose
-    # return type is imported only under TYPE_CHECKING; the Depends() default is the one bind() reads there
     path = request.url.path
     return f"{path}: {greeting}"  # type: ignore[return-value]
 
@@ -823,8 +795,6 @@ def test_dependency_with_an_unevaluable_hint_still_reaches_its_dependencies() ->
         assert client.get("/context").json() == "/context: Hello, user-5!"
 
 
-# Without `from __future__ import annotations`, which this module has: Python 3.14 evaluates the annotations
-# when they are read, and `Decimal` exists only for type checkers
 DEFERRED = """
 from typing import TYPE_CHECKING, Annotated
 
@@ -851,9 +821,6 @@ def test_dependency_with_a_deferred_unevaluable_hint_still_reaches_its_dependenc
 
     with TestClient(app) as client:
         assert client.get("/deferred").json() == "/deferred: Hello, user-5!"
-
-
-# --- pydantic --------------------------------------------------------------------------------------------
 
 
 def test_pydantic_explains_client_type() -> None:
@@ -920,7 +887,6 @@ def test_app_router_include_router_is_tracked_too() -> None:
     assert "include audit" in events
 
 
-# The error of a route reached only through a plain APIRouter
 NOT_STARTED = r"UserService was not started with the app: include the router of its route .* plain APIRouter"
 
 
@@ -935,7 +901,6 @@ def test_route_the_app_does_not_know_explains() -> None:
 
     with TestClient(app) as client:
         if not LAZY_INCLUDES:
-            # Older FastAPI copies the routes through the route class, so nuke-di sees them
             assert client.get("/users/1").json() == "Hello, user-1!"
             return
         with pytest.raises(RuntimeError, match=NOT_STARTED):
@@ -968,15 +933,11 @@ async def by_header(user: Annotated[str, Depends(header_user)]) -> str:
 
 
 def test_dependency_with_header_and_client() -> None:
-    # The shape of the README example, so the lowest supported FastAPI is checked against it
     app = make_app(Dependencies())
     app.get("/me")(by_header)
 
     with TestClient(app) as client:
         assert client.get("/me", headers={"X-User-Id": "7"}).json() == "user-7"
-
-
-# --- websockets ------------------------------------------------------------------------------------------
 
 
 async def chat(websocket: WebSocket, user: Annotated[str, Depends(current_user)], users: UserService) -> None:
@@ -1049,14 +1010,10 @@ async def plain_chat(websocket: WebSocket, users: UserService) -> None: ...
 
 
 def test_websocket_on_plain_router_explains() -> None:
-    # The route class is not used for websockets
     router = APIRouter(route_class=ClientRoute)
 
     with pytest.raises(TypeError, match=r"UserService is a nuke-di client, not a pydantic type"):
         router.websocket("/chat")(plain_chat)
-
-
-# --- the contract ----------------------------------------------------------------------------------------
 
 
 def contract_app(container: Dependencies, handler: Callable[..., Any]) -> FastAPI:

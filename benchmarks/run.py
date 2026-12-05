@@ -35,7 +35,6 @@ async def _in_order(clients: list[Client]) -> None:
         await instance.disconnect()
 
 
-# What the same clients cost without the container: every coroutine awaited directly, in order
 ideal = partial(timed, _in_order)
 
 
@@ -66,8 +65,6 @@ async def critical_path(clients: list[Sleeper]) -> float:
 
 
 async def _schedule(clients: list[Sleeper], consumers: dict[int, list[Sleeper]]) -> None:
-    # A task body runs only when the loop gets control back, after every task is created, so each one
-    # finds the tasks it waits for whatever the order
     connects: dict[int, asyncio.Task[None]] = {}
     for client in clients:
         step = after(connects, client.dependencies, client.connect)

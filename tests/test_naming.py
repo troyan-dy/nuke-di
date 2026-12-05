@@ -12,7 +12,6 @@ def test_sname_names_a_class_a_function_and_an_instance() -> None:
 
     assert sname(Outer.Inner) == "Inner"
     assert sname(handler) == "handler"
-    # An instance is named after its class
     assert sname(Outer.Inner()) == "Inner"
 
 

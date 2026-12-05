@@ -27,22 +27,17 @@ ROOT = Path(__file__).resolve().parent.parent
 BENCHMARKS = ROOT / "benchmarks"
 RUN = BENCHMARKS / "run.py"
 COMPARE = BENCHMARKS / "compare.py"
-# One sample of the smallest trees
 QUICK = ("--size", "10", "--repeat", "1")
-# The clients of the application sleep for 0.1 s in all: its wall time and its critical path are above this
 SLOW_CONNECT = 0.05
-# The startup of the product page: 0.33 s along the longest chain, 3.37 s one after another
 ALONG_THE_CHAIN = 1
 ONE_AFTER_ANOTHER = 3
 GATHERED = 2
-# dependency-injector stops layer by layer, 0.65 s, where the longest chain is 0.36 s
 LAYERED_ABOVE = 0.15
 PRODUCT_PAGE = "product page: 21 clients, connect() of 10\u2013300 ms"
 COLD = "resolve(), cold"
 SEEN = "resolve(), second container, classes seen before"
 
 Get = Callable[[], Awaitable[Any]]
-# lifecycle() of benchmarks/libraries/lifecycle.py: the async generator of a client class
 Lifecycle = Callable[[type[Client]], Callable[..., Any]]
 
 
@@ -75,7 +70,6 @@ class Ran:
 
 
 def run(*args: str, script: Path = RUN) -> subprocess.CompletedProcess[str]:
-    # The interpreter of the tests, with fixed arguments
     command = [sys.executable, str(script), *args]
     return subprocess.run(  # noqa: S603
         command,
@@ -162,7 +156,6 @@ def test_writes_the_strings_variant_of_every_tree(core_run: Ran, shape: str) -> 
 
     assert (COLD, strings) in shapes
     assert (SEEN, strings) in shapes
-    # The cache hit has no variant
     assert ("resolve(), warm", strings) not in shapes
 
 
@@ -174,7 +167,6 @@ def test_connects_an_application_shaped_tree(core_run: Ran) -> None:
         "connect() + disconnect(), ideal: the critical path",
         "connect() + disconnect(), above the critical path",
     ]
-    # The sleeps of the clients are the figure, so no per-client value
     assert {row["n"] for row in application} == {8}
     assert {row["per_client"] for row in application} == {None}
     assert all(len(row["samples"]) == 1 for row in application)
@@ -211,7 +203,6 @@ def test_compares_libraries_in_a_table(compare_run: Ran) -> None:
 
 
 def test_sums_the_comparison_up(compare_run: Ran) -> None:
-    # The summary after the table: the best per figure in bold, the others with their ratio to it
     cached = single(compare_run.startswith("| A cached root "))
 
     assert compare_run.startswith("| Lower is better ")
@@ -231,7 +222,6 @@ def test_writes_the_comparison(compare_run: Ran) -> None:
 
 
 def test_every_library_reads_string_annotations(compare_run: Ran) -> None:
-    # Of a tree in a registered module
     rows = [row for row in compare_run.rows if row["shape"].endswith(", strings")]
     strings = {(row["library"], row["shape"]) for row in rows}
     libraries = compare_run.report["libraries"]
@@ -281,7 +271,6 @@ def test_stops_the_product_page_along_its_longest_chain(compare_run: Ran) -> Non
 
 
 def test_gathers_the_features_by_hand(compare_run: Ran) -> None:
-    # wireup connects concurrently what the application gets concurrently by hand, dishka with its lock off
     gathered = product_page(compare_run, "startup, the root's arguments gathered by hand")
     medians = (gathered["wireup"]["median"], gathered["dishka"]["median"])
 
@@ -339,8 +328,6 @@ async def other_containers(stack: AsyncExitStack, lifecycle: Lifecycle, client_c
 
 
 async def test_the_other_containers_connect_on_the_first_get(lifecycle: Lifecycle) -> None:
-    # What docs/benchmarks.md says of laziness: dishka, wireup and dependency-injector connect nothing when the
-    # container is created, only when a client is first asked for; nuke-di connects in `connect()`
     connected: list[str] = []
 
     class Database(Client):
@@ -361,8 +348,6 @@ async def test_the_other_containers_connect_on_the_first_get(lifecycle: Lifecycl
 
 
 async def test_dishka_without_its_lock_builds_a_shared_client_twice(lifecycle: Lifecycle) -> None:
-    # What docs/benchmarks.md says of the gathered startup of dishka: its `get()` calls run concurrently only with
-    # `lock_factory=None`, and then a client that two of them need is built and connected once per call
     connected: list[int] = []
 
     class Database(Client):
@@ -401,7 +386,6 @@ def test_draws_the_product_page(tmp_path: Path) -> None:
     assert process.returncode == 0, process.stderr
     svg = out.read_text(encoding="utf-8")
     assert svg.startswith("<svg ") and "ProductPageApi" in svg and "prefers-color-scheme: dark" in svg
-    # The picture of the README is the one the committed figures give
     assert svg == (ROOT / "docs" / "product-page.svg").read_text(encoding="utf-8")
 
 

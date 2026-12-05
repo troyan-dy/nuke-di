@@ -1,4 +1,3 @@
-# String annotations on purpose: every handler below goes through evaluating them
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +27,6 @@ from tests.sequences import repeated
 if TYPE_CHECKING:
     from decimal import Decimal
 
-    # Never defined: a hint that does not evaluate
     from missing import Missing  # type: ignore[import-not-found]
 
 events: list[str] = []
@@ -90,7 +88,6 @@ class Offline(BaseSession):
         events.append("session: closed")
 
 
-# A token of the right shape is all a bot needs to be made
 BOT = Bot("42:TEST", session=Offline())
 
 
@@ -120,7 +117,6 @@ def make_dispatcher(deps: Dependencies, *routers: Router, **kwargs: Any) -> Disp
 
 @asynccontextmanager
 async def started(dp: Dispatcher, **kwargs: Any) -> AsyncIterator[Dispatcher]:
-    # What start_polling() does around the polling
     await dp.emit_startup(bot=BOT, **kwargs)
     try:
         yield dp
@@ -131,9 +127,6 @@ async def started(dp: Dispatcher, **kwargs: Any) -> AsyncIterator[Dispatcher]:
 async def greet(message: Message, users: UserService) -> str:
     assert message.from_user is not None
     return await users.greet(message.from_user.id)
-
-
-# --- handlers --------------------------------------------------------------------------------------------
 
 
 async def test_handler_gets_client_by_type_hint() -> None:
@@ -184,7 +177,6 @@ async def test_routers_nested_before_and_after_setup() -> None:
     inner.message.register(greet, Command("start"))
     dp = make_dispatcher(Dependencies(), outer)
 
-    # Included after setup(), and a router into a router that is in the dispatcher already
     @late.message(Command("bill"))
     async def bill(message: Message, billing: Billing, users: UserService) -> str:
         class_name = type(billing).__name__
@@ -268,7 +260,7 @@ async def test_class_based_handler_is_left_to_aiogram() -> None:
 
     @dp.message()
     class Hello(MessageHandler):
-        async def handle(self) -> str:  # noqa: WPS110 - the method aiogram calls
+        async def handle(self) -> str:  # noqa: WPS110
             first_name = self.from_user.first_name if self.from_user else ""
             return f"hello {first_name}"
 
@@ -301,7 +293,6 @@ async def test_handler_with_unevaluable_hints_is_left_to_aiogram() -> None:
     dp.message.register(unevaluable)
 
     async with started(dp):
-        # A hint that does not evaluate is skipped alone: `users` is filled, and aiogram finds no `amount`
         with pytest.raises(TypeError, match=r"missing 1 required positional argument: 'amount'"):
             await dp.feed_update(BOT, update())
 
@@ -312,7 +303,6 @@ async def broken_hint(message: Message, users: UserService, other: types.NoSuchT
 
 async def test_hint_that_fails_with_another_error_is_skipped() -> None:
     dp = make_dispatcher(Dependencies())
-    # `types.NoSuchThing` raises AttributeError, not NameError, when it is evaluated
     dp.message.register(broken_hint)
 
     async with started(dp):
@@ -323,7 +313,6 @@ async def test_hints_set_by_hand_with_a_forward_reference() -> None:
     async def handler(message: Any, users: Any, note: Any = None) -> str:
         return await users.greet(8)  # type: ignore[no-any-return]
 
-    # As a decorator may leave them: evaluated already, but one of them a reference that does not resolve
     handler.__annotations__ = {"message": Message, "users": UserService, "note": ForwardRef("Missing")}
     dp = make_dispatcher(Dependencies())
     dp.message.register(handler)
@@ -402,9 +391,6 @@ async def test_handler_registered_after_startup_gets_a_client_connected_as_a_dep
         assert await dp.feed_update(BOT, update("/db")) is True
 
 
-# --- startup and shutdown --------------------------------------------------------------------------------
-
-
 async def test_startup_and_shutdown_handlers_run_inside_connected_clients() -> None:
     deps = Dependencies()
     child = Router()
@@ -451,7 +437,6 @@ async def test_failed_startup_handler_disconnects() -> None:
     async def on_startup() -> None:
         raise ConnectionError("telegram is down")
 
-    # start_polling() never calls the shutdown after a failed startup
     with pytest.raises(ConnectionError, match="telegram is down"):
         await dp.emit_startup(bot=BOT)
 
@@ -513,7 +498,6 @@ class FakeTelegram(Offline):
             updates = self.updates
             self.updates = []
             return updates
-        # Nothing more to come: stop as Ctrl+C would, and wait to be cancelled as a long poll would
         self.stopping = asyncio.create_task(self.dp.stop_polling())
         await asyncio.Event().wait()
 
@@ -548,9 +532,6 @@ async def test_start_polling_runs_the_container() -> None:
         "database: disconnected",
         "session: closed",
     ]
-
-
-# --- two dispatchers ---------------------------------------------------------------------------------------
 
 
 async def test_two_dispatchers_with_their_own_containers() -> None:
@@ -597,9 +578,6 @@ def test_one_router_in_two_dispatchers_is_refused_by_aiogram() -> None:
         make_dispatcher(Dependencies(), router)
 
 
-# --- what is refused or explained ------------------------------------------------------------------------
-
-
 async def test_update_before_startup_explains() -> None:
     dp = make_dispatcher(Dependencies())
     dp.message.register(greet)
@@ -619,7 +597,6 @@ async def test_handler_registered_after_startup_explains() -> None:
         async def bill(message: Message, billing: Billing, users: UserService) -> None: ...
 
         dp.include_router(late)
-        # A client resolved on startup for another handler is there; one nobody asked for is not
         with pytest.raises(RuntimeError, match=r"Billing was not started with the dispatcher"):
             await dp.feed_update(BOT, update("/bill"))
 
@@ -667,7 +644,6 @@ async def test_client_under_a_name_of_the_workflow_data_is_refused() -> None:
 
     dp = make_dispatcher(Dependencies())
     dp.message.register(greet)
-    # start_polling(bot, users=...) passes its keyword arguments to the startup and to every update
     with pytest.raises(TypeError, match=r'Argument "users" of greet'):
         await dp.emit_startup(bot=BOT, users="from start_polling")
 
@@ -739,7 +715,6 @@ async def test_shutdown_after_a_failed_startup_runs_the_shutdown_handlers() -> N
     async def on_shutdown(bot: Bot) -> None:
         events.append("shutdown handler")
 
-    # The aiohttp webhook app calls the shutdown on cleanup, also after a failed startup
     with pytest.raises(ConnectionError, match="telegram is down"):
         await dp.emit_startup(bot=BOT)
     await dp.emit_shutdown(bot=BOT)
@@ -760,7 +735,6 @@ async def test_second_shutdown_runs_the_shutdown_handlers_without_clients() -> N
 
     async with started(dp):
         ...
-    # Not connected any more: aiogram itself reports the client argument it cannot fill
     with pytest.raises(TypeError, match=r"missing 1 required positional argument: 'db'"):
         await dp.emit_shutdown(bot=BOT)
 
@@ -836,14 +810,9 @@ async def test_scene_with_a_client_is_refused() -> None:
         ...
 
 
-# --- the contract ----------------------------------------------------------------------------------------
-
-
 def contract_app(container: Dependencies, handler: Callable[..., Any]) -> Dispatcher:
     dp = make_dispatcher(container)
 
-    # aiogram passes the message first; the check's handler takes nothing but clients, which aiogram reads
-    # through functools.wraps
     @functools.wraps(handler)
     async def on_message(message: Message, **clients: Any) -> None:
         await handler(**clients)
@@ -862,5 +831,4 @@ async def contract_run(dp: Dispatcher, lifespan: bool) -> AsyncIterator[Callable
 
 
 async def test_keeps_the_integration_contract() -> None:
-    # A plain Framework: aiogram passes data by name, so the case of a dependency is skipped
     await check(_AIOGRAM, contract_app, contract_run)

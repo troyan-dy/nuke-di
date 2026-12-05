@@ -116,7 +116,6 @@ class Interrupted(Recorded):
         try:
             await asyncio.sleep(10)
         except asyncio.CancelledError:
-            # A cleanup that still needs the event loop
             await asyncio.sleep(0)
             recorder.disconnected.append("Interrupted: cancelled")
             raise
@@ -135,7 +134,6 @@ async def test_failure_disconnects_connected_clients() -> None:
 
 async def test_failure_disconnects_connected_siblings() -> None:
     dep = Dependencies()
-    # Both wait for Postgres only; Sibling connects before Broken fails
     dep.resolve(Sibling)
     dep.resolve(Broken)
 
@@ -296,7 +294,6 @@ async def _check_startup_failure(dep: Dependencies, error: BaseException) -> Non
 @pytest.fixture
 def suspending_disconnect(monkeypatch: pytest.MonkeyPatch) -> None:
     async def disconnect(client: Postgres) -> None:
-        # A real suspension before releasing the resource, e.g. closing a pool.
         await asyncio.sleep(0)
         await Recorded.disconnect(client)
 
@@ -312,7 +309,6 @@ def reissuing_task_group(monkeypatch: pytest.MonkeyPatch) -> None:
     async def connect_with_reissue(
         controller: Connect, clients: dict[ClientClass, Client], prior_cancels: int
     ) -> float:
-        # Exercise the 3.13+ TaskGroup contract under the per-version coverage gate too.
         try:
             return await connect(controller, clients, prior_cancels)
         except BaseExceptionGroup:
@@ -458,13 +454,10 @@ async def test_cancelled_disconnect_waits_for_the_clients_disconnecting_and_flus
     with pytest.raises(asyncio.CancelledError):
         await task
 
-    # The clients disconnecting finished their cancellation before disconnect() gave up; Postgres, waiting for them,
-    # was not reached
     assert recorder.disconnected == ["Sibling", "Interrupted: cancelled"]
     assert dep.connected is False
     assert not dep.clients
 
-    # The next connect() starts from a fresh graph, not from the half-disconnected clients
     dep.resolve(Redis)
     async with dep:
         assert list(dep.clients) == [Redis]
@@ -474,7 +467,6 @@ async def test_cancelled_disconnect_waits_for_the_clients_disconnecting_and_flus
 @pytest.mark.parametrize("cancel_during_startup", [False, True])
 async def test_cancelled_rollback_flushes(cancel_during_startup: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     dep = Dependencies()
-    # Interrupted connects before Broken fails, so the rollback disconnects it and hangs there
     interrupted = dep.resolve(Interrupted)
     broken = dep.resolve(Broken)
 
@@ -502,7 +494,6 @@ async def test_client_cancelling_itself_does_not_stop_disconnect() -> None:
     dep.resolve(Sibling)
     await dep.connect()
 
-    # Returns normally: Sibling and Postgres, which waits for it, are still disconnected
     await dep.disconnect()
 
     assert recorder.disconnected == ["Sibling", "Postgres"]

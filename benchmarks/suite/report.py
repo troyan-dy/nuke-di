@@ -24,7 +24,6 @@ def environment(sizes: list[int], repeat: int) -> dict[str, Any]:
         nuke_di = version("nuke-di")
     except PackageNotFoundError:
         nuke_di = None
-    # git from PATH with fixed arguments, for the record of what was measured
     git = subprocess.run(
         ["git", "rev-parse", "HEAD"],  # noqa: S607
         capture_output=True,

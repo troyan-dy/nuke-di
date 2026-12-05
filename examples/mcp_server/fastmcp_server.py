@@ -10,7 +10,7 @@ from nuke_di.fastmcp import setup
 from mcp_server.clients import Catalog, Database
 
 mcp = FastMCP("bookshop")
-setup(mcp)  # before the tools; the clients connect when the server starts
+setup(mcp)
 
 
 async def bestseller(db: Database) -> str:
@@ -25,7 +25,7 @@ async def count_books(genre: str, catalog: Catalog) -> int:
 
 
 @mcp.tool
-async def recommend(title: str = Depends(bestseller)) -> str:  # noqa: WPS404 - FastMCP reads markers from defaults
+async def recommend(title: str = Depends(bestseller)) -> str:  # noqa: WPS404
     """The book to start with."""
     return f"Start with {title}."
 

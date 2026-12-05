@@ -43,7 +43,6 @@ class FakeTelegram(BaseSession):
                 updates = self.updates
                 self.updates = []
                 return updates
-            # Nothing more to come: stop the polling, as Ctrl+C would, and wait as a long poll does
             self.stopping = asyncio.create_task(self.dp.stop_polling())
             await asyncio.Event().wait()
         if isinstance(method, SendMessage):

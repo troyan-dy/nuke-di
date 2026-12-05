@@ -62,7 +62,6 @@ def _run(start: Start, root: type[Client]) -> tuple[float, float]:
 
 
 def connect_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
-    # The sleeps are the figure, so the trees are fixed and nothing is per client
     for shape, root in ((APPLICATION, Api), (PRODUCT_PAGE, product_page())):
         for library in LIBRARIES:
             yield from _library_figures(library, shape, root, repeat)
@@ -71,7 +70,6 @@ def connect_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
 def _library_figures(library: Library, shape: str, root: type[Client], repeat: int) -> Iterator[Measurement]:
     figure = partial(Measurement, shape=shape, size=None, per_client=False, library=library.name)
     if library.start is None:
-        # injector builds objects synchronously and has nothing that awaits a connect()
         yield figure(STARTUP, samples=[], error=_NO_LIFECYCLE)
         yield figure(SHUTDOWN, samples=[], error=_NO_LIFECYCLE)
         return

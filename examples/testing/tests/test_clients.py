@@ -52,7 +52,7 @@ async def test_override_with_fake() -> None:
             assert await injected("dave@example.com") == 4
 
     assert mailer.sent == [("dave@example.com", "Welcome")]
-    assert not DI.clients  # flushed on exit: nothing leaks into the next test
+    assert not DI.clients
 
 
 async def test_override_autospec_across_two_runs(di: Dependencies) -> None:
@@ -60,7 +60,7 @@ async def test_override_autospec_across_two_runs(di: Dependencies) -> None:
     with di.override(Mailer) as mailer:
         for email in ("dave@example.com", "erin@example.com"):
             users = di.resolve(Signups)
-            async with di:  # disconnect() flushes the container, the override stays
+            async with di:
                 await users.register(email)
 
     assert mailer.send.await_args_list == [

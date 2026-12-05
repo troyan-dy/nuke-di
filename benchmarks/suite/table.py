@@ -8,7 +8,6 @@ from typing import Final, TypeAlias
 
 from suite.measure import Measurement
 
-# The units of a figure and what each one is worth, the largest first
 _Scales: TypeAlias = tuple[tuple[str, float], ...]
 _SCALES: Final[Mapping[str, _Scales]] = MappingProxyType(
     {
@@ -32,18 +31,15 @@ def significant(number: float) -> str:
 def fmt(number: float, unit: str) -> str:
     scales = _SCALES[unit]
     reached = [each for each in scales if abs(number) >= each[1]]
-    # The largest unit the number reaches, the smallest for a number below every one
     name, scale = reached[0] if reached else scales[-1]
     return f"{significant(number / scale)} {name}"
 
 
 def table(measurements: Sequence[Measurement]) -> str:
-    # The Library column only in a comparison
     libraries = any(measurement.library is not None for measurement in measurements)
     library_column = ["Library"] if libraries else []
     rows = [[*library_column, "Scenario", "Shape", "N", "Median", "p95", "Per client"]]
     rows.extend(_cells(measurement, libraries) for measurement in measurements)
-    # Text columns left-aligned, numbers right-aligned
     numeric = [False for _ in library_column]
     numeric.extend((False, False, True, True, True, True))
     return markdown(rows, numeric)

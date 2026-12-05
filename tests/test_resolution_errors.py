@@ -242,7 +242,6 @@ def test_inject_wraps_unresolvable_forward_reference() -> None:
 
 
 def test_inject_class_is_not_part_of_a_cycle() -> None:
-    # inject() reads the class annotations, Feed depends on Handler through __init__: no cycle
     injected = Dependencies().inject(Handler)
 
     assert isinstance(injected().clients["feed"].handler, Handler)
@@ -273,7 +272,7 @@ def test_nested_inject_keeps_the_outer_path() -> None:
 
     class Inner(Client):
         def __init__(self) -> None:
-            dep.inject(inner_handler)  # a client that injects on its own, while the outer inject() runs
+            dep.inject(inner_handler)
 
     class Outer(Client):
         def __init__(self, inner: Inner, retries: Retries) -> None:
@@ -306,6 +305,5 @@ def test_longer_cycle_names_the_whole_path() -> None:
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Alpha -> Beta -> Gamma -> Alpha$"):
         dep.resolve(Alpha)  # type: ignore[nuke-di]
 
-    # The failed resolution left nothing behind: the next one reports its own path
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Beta -> Gamma -> Alpha -> Beta$"):
         dep.resolve(Beta)  # type: ignore[nuke-di]

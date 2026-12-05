@@ -69,7 +69,6 @@ def test_initialize_error() -> None:
 
 async def test_disconnect_continues_after_failure() -> None:
     dep = Dependencies()
-    # disconnect goes in reverse order, so the broken client is stopped first
     dep.resolve(TrackedClient)
     dep.resolve(BrokenDisconnectClient)
 

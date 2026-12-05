@@ -14,9 +14,7 @@ from suite.application import APPLICATION
 from suite.measure import Measurement
 from suite.table import fmt, markdown
 
-# The size of a figure of the trees: the summary size, see summary_figures()
 TREE_SIZE: Final = "N"
-# Figures this close to the best are as good as the best
 TIE: Final = 1.01
 
 
@@ -25,9 +23,7 @@ class Figure:
     label: str
     scenario: str
     shape: str
-    # None: not a tree figure; "N": the summary size
     size: int | str | None
-    # Whether benchmarks/chart.py draws it: the chart keeps to the three figures that answer "which one is faster"
     chart: bool = True
 
     def sized_label(self, size: int) -> str:
@@ -69,7 +65,6 @@ def summary_figures(
     """
     For every figure: its label, its unit and the median per library, `None` where the library failed.
     """
-    # The size of an ordinary application if measured, the largest otherwise
     size = 100 if 100 in sizes else max(sizes)
     figures = []
     for figure in wanted_figures:

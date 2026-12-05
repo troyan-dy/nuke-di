@@ -17,7 +17,6 @@ from suite.measure import Measurement, collect
 from suite.shapes import mixed
 
 ROOT: Final = Path(__file__).resolve().parent.parent.parent
-# `-X importtime` reports microseconds
 _MICROSECONDS: Final = 1_000_000
 
 
@@ -25,7 +24,6 @@ def import_seconds(module: str) -> float:
     """
     The cumulative import time of `module` in a fresh interpreter, from `-X importtime`.
     """
-    # The interpreter of this run, with fixed arguments
     process = subprocess.run(  # noqa: S603
         [sys.executable, "-X", "importtime", "-c", f"import {module}"],
         capture_output=True,
@@ -34,7 +32,6 @@ def import_seconds(module: str) -> float:
         check=True,
     )
     for line in process.stderr.splitlines():
-        # import time:  self [us] | cumulative | imported package
         columns = [column.strip() for column in line.split("|")]
         if len(columns) == 3 and columns[2] == module:
             return int(columns[1]) / _MICROSECONDS

@@ -29,7 +29,6 @@ class Nats(Client):
 
     async def disconnect(self) -> None:
         if self._connection is not None:
-            # drain(): flush what was published, let the subscriptions finish their messages, then close
             await self._connection.drain()
             self._connection = None
         print("nats: disconnected")
@@ -42,9 +41,7 @@ class Nats(Client):
 
     async def _on_error(self, error: Exception) -> None:
         if self._connection is None:
-            # The first connection: fail at once, instead of nats-py retrying it for two minutes
             raise error
-        # Later errors: nats-py reconnects on its own
         print(f"nats: {error!r}")
 
 
