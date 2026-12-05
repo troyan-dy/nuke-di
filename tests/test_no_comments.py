@@ -38,9 +38,10 @@ def positions(errors: list[Violation]) -> list[tuple[int, int]]:
     return [error[:2] for error in errors]
 
 
-def run_flake8(target: Path) -> subprocess.CompletedProcess[str]:
+def run_flake8(target: Path, *extra_args: str) -> subprocess.CompletedProcess[str]:
+    pytest.importorskip("flake8")
     return subprocess.run(  # noqa: S603
-        [sys.executable, "-m", "flake8", f"--config={SETUP_CFG}", str(target)],
+        [sys.executable, "-m", "flake8", f"--config={SETUP_CFG}", *extra_args, str(target)],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -56,6 +57,7 @@ def run_flake8(target: Path) -> subprocess.CompletedProcess[str]:
         ("# -*- coding: utf-8 -*-", 1, 0, True),
         ("# coding=utf-8", 2, 0, True),
         ("# vim: set fileencoding=utf-8 :", 1, 0, True),
+        ("# vim: set fileencoding=utf-8", 1, 0, True),
         ("# noqa", 10, 4, False),
         ("# noqa: WPS404", 10, 4, False),
         ("# noqa: B008, WPS404", 10, 4, False),
@@ -101,6 +103,7 @@ def test_allowed_directives(comment: str, line: int, column: int, allow_encoding
         ("# type: ignore[nuke-di]  # prose after directive", 10, 4, False),
         ("# type: not a directive", 10, 4, False),
         ("# mypy: this is prose", 1, 0, False),
+        ("# mypy: todo, later", 1, 0, False),
         ("# pragma: unknown", 10, 4, False),
         ("# fmt: something", 10, 4, False),
         ("# noqa: WPS404  #", 10, 4, False),
@@ -170,3 +173,25 @@ def test_flake8_accepts_clean_file_with_directives(tmp_path: Path) -> None:
     completed = run_flake8(target)
 
     assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+def test_flake8_disable_noqa_catches_bare_noqa_prose_and_file_noqa(tmp_path: Path) -> None:
+    bare_noqa = tmp_path / "bare.py"
+    bare_noqa.write_text("LIMIT = 1  # noqa  # explain why\n", encoding="utf-8")
+    file_noqa = tmp_path / "whole.py"
+    file_noqa.write_text("# flake8: noqa\n# explain why\nLIMIT = 1\n", encoding="utf-8")
+
+    bare_result = run_flake8(bare_noqa, "--select=NC001", "--disable-noqa")
+    file_result = run_flake8(file_noqa, "--select=NC001", "--disable-noqa")
+
+    assert bare_result.returncode == 1 and "NC001" in bare_result.stdout
+    assert file_result.returncode == 1 and "NC001" in file_result.stdout
+
+
+def test_flake8_reports_e902_on_missing_file(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.py"
+
+    completed = run_flake8(missing)
+
+    assert completed.returncode == 1
+    assert "E902" in completed.stdout

@@ -31,10 +31,15 @@ _NON_CODE_TOKENS: Final = frozenset(
     )
 )
 _ENCODING_COOKIE: Final = re.compile(
-    r"^#(?:\s*(?:-\*-\s*)?(?:en)?coding[:=][ \t]*[-\w.]+(?:\s*-\*-)?\s*|\s*vim:\s*set\s+fileencoding=[-\w.]+\s*:\s*)$"
+    r"^#(?:\s*(?:-\*-\s*)?(?:en)?coding[:=][ \t]*[-\w.]+(?:\s*-\*-)?\s*"
+    r"|\s*vim:\s*set\s+fileencoding=[-\w.]+(?:\s*:)?\s*)$"
 )
 _PYRIGHT_ITEM: Final = r"(?:strict|basic|standard|report[A-Za-z]+=\w+)"
-_MYPY_ITEM: Final = r"[a-z][a-z0-9_-]*(?:\s*=\s*[\w.,\"'-]+)?"
+_MYPY_BOOL_FLAG: Final = (
+    r"(?:ignore-errors|ignore-missing-imports|strict|strict-equality|strict-optional|no-strict-optional|"
+    r"check-untyped-defs|(?:allow|disallow|warn|no-warn|show|hide|implicit|no-implicit)-[a-z0-9-]+)"
+)
+_MYPY_ITEM: Final = rf"(?:[a-z][a-z0-9_-]*\s*=\s*[\w.,\"'-]+|{_MYPY_BOOL_FLAG})"
 _DIRECTIVE_PATTERNS: Final = (
     re.compile(r"^noqa(?:\s*:\s*[A-Za-z0-9_]+(?:\s*,\s*[A-Za-z0-9_]+)*)?$", re.IGNORECASE),
     re.compile(r"^(?:flake8|ruff):\s*noqa(?:\s*:\s*[A-Za-z0-9_]+(?:\s*,\s*[A-Za-z0-9_]+)*)?$", re.IGNORECASE),
