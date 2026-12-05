@@ -3,8 +3,9 @@ Every link of the README and the guide pages of docs/guide/ lands on a file and 
 """
 
 import re
+import textwrap
 from pathlib import Path
-from typing import Final
+from typing import Final, NamedTuple
 
 import pytest
 
@@ -47,6 +48,27 @@ def split(text: str) -> tuple[str, list[str]]:
             current.append(line)
     assert current is None, "unclosed code block"
     return "\n".join(prose), blocks
+
+
+class CodeBlock(NamedTuple):
+    language: str
+    body: str
+
+
+def code_blocks(text: str) -> list[CodeBlock]:
+    """Every fenced code block of a Markdown document, with its language tag and dedented body."""
+    extracted = []
+    for raw in split(text)[1]:
+        lines = textwrap.dedent(raw).splitlines()
+        language = lines[0].removeprefix("```").strip()
+        body = "\n".join(lines[1:-1])
+        extracted.append(CodeBlock(language, f"{body}\n" if body else ""))
+    return extracted
+
+
+def python_blocks(text: str) -> list[str]:
+    """The Python code blocks of a Markdown document, without the fences."""
+    return [block.body for block in code_blocks(text) if block.language == "python"]
 
 
 def headings(prose: str) -> list[str]:
