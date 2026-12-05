@@ -14,10 +14,7 @@ from nuke_di._integration import Binding, DependsFramework, bind
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
 
-# Where an app set up by setup() keeps its _AppBindings
 _APP_BINDINGS = "_nuke_di_app_bindings"
-
-# Every app's own Binding of each shared one
 _Copies: TypeAlias = weakref.WeakKeyDictionary[Binding, weakref.WeakSet[Binding]]
 
 
@@ -27,22 +24,19 @@ class _AppBindings:
 
     A function is bound once, whatever the container: FastAPI 0.137+ reads the signatures of included routes
     lazily, on the app's first request, so a signature rewritten again for another container would reach the
-    routes of every app. Each app instead keeps its own `Binding` for every shared one, and the getter in the
-    signature takes the one of the app the request came to.
+    routes of every app. Each app instead keeps its own `Binding` for every shared one, and `_copies` lets a
+    request served through another or mounted app fall back when exactly one running app holds that binding.
     """
 
-    # Every app's own Binding of each shared one, for a request to an app that has none of its own: the
-    # routes of a set-up app served by another app object, a mounted app, an app without setup()
     _copies: ClassVar[_Copies] = weakref.WeakKeyDictionary()
 
     def __init__(self, container: Dependencies) -> None:
         self.container = container
-        # Kept from one start of the app to the next: replaced, they would leave a running app without them
         self.bindings: dict[Binding, Binding] = {}
 
     def for_app(self, shared: list[Binding]) -> list[Binding]:
         """
-        The app's own `Binding` of each of `shared`, for its startup to resolve.
+        The app's own `Binding` of each of `shared`, kept stable across restarts for its startup to resolve.
         """
         for binding in shared:
             if binding not in self.bindings:
@@ -54,35 +48,30 @@ class _AppBindings:
     @classmethod
     def serving(cls, app: object, shared: Binding) -> Binding:
         """
-        The `Binding` that fills `shared` in a request to `app`.
+        The `Binding` that fills `shared` in a request to `app`, or an unbound one that reports the missing state.
         """
         bindings: _AppBindings | None = getattr(app, _APP_BINDINGS, None)
         own = None if bindings is None else bindings.bindings.get(shared)
         if own is not None:
             return own
-        # Not its own: the one app that filled it, e.g. the set-up app whose routes another app serves
         copies = cls._copies.get(shared, ())
         filled = [copy for copy in copies if copy.instance is not None]
         if len(filled) == 1:
             return filled[0]
         if bindings is None:
-            # None, or one per running container: an app without setup() cannot tell which is its own
             raise RuntimeError(_FASTAPI.not_connected.format(client=sname(shared.client_class)))
-        # Raises "not started" while the app's container is connected, "not connected" otherwise
         return Binding(shared.client_class, bindings.container, _FASTAPI)
 
 
 class _Getter:
     """
-    What the marker of a client argument calls: it takes the request and finds the client of the app it came to.
+    Async FastAPI dependency callable that resolves the active app's binding inline from the `HTTPConnection`.
     """
 
     def __init__(self, binding: Binding) -> None:
         self.binding = binding
 
     async def __call__(self, connection: HTTPConnection) -> Any:
-        # `async`, so FastAPI calls it inline rather than in a threadpool; the connection is a request or a
-        # websocket, and its app the one that serves it, a mounted app included
         return _AppBindings.serving(connection.app, self.binding).require()
 
 
@@ -95,7 +84,6 @@ _FASTAPI = DependsFramework(
         "or into a ClientRouter, not into a plain APIRouter"
     ),
     not_connected="{client} is not connected: start the app with its lifespan, e.g. `with TestClient(app)`",
-    # One signature for every container, read whenever FastAPI likes; the app is chosen per request
     per_container=False,
     _getter=_Getter,
 )
@@ -103,13 +91,12 @@ _FASTAPI = DependsFramework(
 
 class _ContainerRoute(APIRoute):
     """
-    Route class that fills the arguments typed as clients from `container`; one subclass per container.
+    Route class that fills client arguments from `container` before `APIRoute.__init__` reads signatures.
     """
 
     container: ClassVar[Dependencies]
 
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        # Before FastAPI reads the signatures, which happens in APIRoute.__init__
         self.nuke_di_bindings = _bind_route(endpoint, kwargs, type(self))
         super().__init__(path, endpoint, **kwargs)
 

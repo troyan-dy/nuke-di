@@ -15,8 +15,6 @@ from nuke_di.mypy.hints import any_of, client, client_problem
 from nuke_di.mypy.names import INDIRECT_DEPS_HOOK
 from nuke_di.mypy.tree import Tree
 
-# What a positional argument after a client argument becomes: passed by keyword, a positional one would land on
-# the client's place
 _BY_KEYWORD: Final = MappingProxyType({ARG_POS: ARG_NAMED, ARG_OPT: ARG_NAMED_OPT})
 
 
@@ -29,9 +27,7 @@ class _Calls:
         self._walked = walked
 
     def check_resolve(self, ctx: MethodContext) -> Type:
-        # A class named in the call: `type[Database]` may hold a subclass with another `__init__`
         called = first_argument(ctx)
-        # A class that is no client fails the bound of `resolve()`, and mypy calls no hook for that call
         if isinstance(called, CallableType) and called.is_type_obj():
             self._tree(ctx, root=None).walk(called.type_object())
         return ctx.default_return_type
@@ -41,13 +37,11 @@ class _Calls:
         if not isinstance(func, CallableType):
             return ctx.default_return_type
         clients = self._check_function(ctx, func)
-        # Classes can declare extra injectable keywords as class attributes, which mypy cannot see here.
         if func.is_type_obj() or clients is None:
             return ctx.default_return_type
         return without_clients(func, clients)
 
     def check_entrypoint(self, ctx: FunctionContext) -> Type:
-        # A dynamically typed function is validated by the runtime.
         func = first_argument(ctx)
         if isinstance(func, CallableType) and not func.is_type_obj():
             self._check_function(ctx, func)
@@ -55,13 +49,10 @@ class _Calls:
 
     def _check_function(self, ctx: MethodContext | FunctionContext, func: CallableType) -> list[int] | None:
         """
-        Check what `inject(func)` reads; the indexes of the client arguments of `func`, or None after an error.
+        Validate all annotations before walking client trees, mirroring `injected_arguments()`.
         """
-        # A bound method is "handle of Service" to mypy, `handle` to the container
         name = (func.name or "function").partition(" of ")[0]
         tree = self._tree(ctx, root=name)
-        # Every argument has a type hint before any client is resolved, as
-        # `nuke_di._container.signatures.injected_arguments` checks
         _check_annotations(tree, func, name)
         clients = _walk_clients(tree, func, name)
         return None if tree.failed else clients
@@ -75,7 +66,6 @@ class _Calls:
 
 
 def first_argument(ctx: MethodContext | FunctionContext) -> ProperType | None:
-    # The types of the arguments given for the first formal argument
     given = ctx.arg_types[0] if ctx.arg_types else []
     return get_proper_type(given[0]) if given else None
 
@@ -96,7 +86,7 @@ def without_clients(func: CallableType, clients: list[int]) -> CallableType:
 
 def _kept(func: CallableType, clients: list[int]) -> list[tuple[int, ArgKind]]:
     """
-    The arguments of `func` that are not clients, each with its kind once the clients are left out.
+    The non-client arguments of `func`; arguments after the first client become keyword-only and `*args` is dropped.
     """
     first = min(clients, default=len(func.arg_kinds))
     kept = []
@@ -104,7 +94,6 @@ def _kept(func: CallableType, clients: list[int]) -> list[tuple[int, ArgKind]]:
         if index < first:
             kept.append((index, kind))
         elif index not in clients and kind != ARG_STAR:
-            # Not `*args` after a client: every value it would take lands on the client's place first
             kept.append((index, _BY_KEYWORD.get(kind, kind)))
     return kept
 

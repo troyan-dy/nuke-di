@@ -27,9 +27,7 @@ class _Clients(BaseMiddleware):
     def __init__(self, dp: Dispatcher, container: Dependencies) -> None:
         self.dp = dp
         self.container = container
-        # What the last startup found; before the first one, every handler is found as it is first called
         self.found = _Found(container, _RESERVED)
-        # Between a startup that connected the container and its shutdown
         self.started = False
 
     async def __call__(
@@ -78,11 +76,10 @@ class _Clients(BaseMiddleware):
         return {name: binding.require() for name, binding in self.found.lifecycle.items()}
 
     def _arguments_of(self, callback: Any) -> Arguments:
+        """Look up client arguments by callback identity, keeping a strong reference so `id(callback)` stays valid."""
         found = self.found
-        # By identity: a callable object may not be hashable; the entry keeps the callback, so its id stays its own
         entry = found.arguments.get(id(callback))
         if entry is None or entry[0] is not callback:
-            # A handler registered after startup, or an update fed before it
             entry = (callback, found.of(callback))
             found.arguments[id(callback)] = entry
         return entry[1]
@@ -93,7 +90,7 @@ class _Clients(BaseMiddleware):
         arguments: Arguments,
         callback: Any,
     ) -> dict[str, Any]:
-        # A copy: aiogram passes the same data to the next handler when this one raises SkipHandler
+        """Return a shallow copy of `update_data` with client arguments filled so `SkipHandler` sees untouched data."""
         filled = dict(update_data)
         for name, binding in arguments:
             if name in filled:
@@ -114,15 +111,9 @@ class _Found:
 
     def __init__(self, container: Dependencies, reserved: frozenset[str]) -> None:
         self.container = container
-        # The names aiogram passes itself
         self.reserved = reserved
-        # One binding per client class
         self.bindings: dict[type[Client], Binding] = {}
-        # The client arguments of every handler, by the id of its callback, which the entry keeps: the cost of an
-        # update is a lookup here
         self.arguments: dict[int, tuple[Any, Arguments]] = {}
-        # The client arguments of the startup and shutdown handlers, by name: aiogram passes them all the same
-        # arguments
         self.lifecycle: dict[str, Binding] = {}
 
     def of(self, call: Any) -> Arguments:

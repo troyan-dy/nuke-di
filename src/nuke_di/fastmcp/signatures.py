@@ -16,43 +16,37 @@ from nuke_di._integration import Binding, Framework, client_of
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
 
-# FastMCP fills a parameter whose default is `Depends(fn)` by calling `fn`, and leaves it out of the schema; a
-# `Depends` in `Annotated[...]` is entered but not passed, so the kit's `bind()` does not apply
 _FASTMCP = Framework(
     name="FastMCP",
     not_started="{client} was not started with the server: add its tool, resource or prompt before the server starts",
     not_connected="{client} is not connected: run the server with its lifespan, e.g. `async with Client(server)`",
 )
 
-# The class of FastMCP's `Depends` markers
-_DEPENDS: type[Any] = type(Depends(lambda: None))
+_DEPENDS_MARKER_TYPE: type[Any] = type(Depends(lambda: None))
 
 
 def _bind(call: Any, container: Dependencies) -> list[Binding]:
     """
-    Give every client argument of `call` and of the functions it depends on a `Depends(...)` default; return
-    their bindings.
+    Give every client argument of `call` and its dependencies a keyword-only `Depends(...)` default once per
+    function, returning their bindings.
+
+    FastMCP reads `Depends(...)` from defaults (not `Annotated[...]`) and caches signatures per function.
     """
-    # A bound method keeps its signature on its function, as FastMCP's own rewrite does
     function = call.__func__ if inspect.ismethod(call) else call
     if not inspect.isfunction(function):
         _refuse(call)
         return []
     owner = function.__dict__.get("__nuke_di_owner__")
     if owner is not None and owner[1] is not _FASTMCP:
-        # The kit's message, which it raises for the reverse order too
         raise TypeError(
             f"{sname(function)} takes clients in both {owner[1].name} and {_FASTMCP.name} handlers: nuke-di "
             f"rewrites its signature for one framework, so give each framework its own function"
         )
     if owner is not None:
-        # Bound once, whatever the container: FastMCP caches a function's signature for good, so every server
-        # that starts resolves the same bindings
         return function.__dict__["__nuke_di_bindings__"]  # type: ignore[no-any-return]
     try:
         hints = get_type_hints(function, include_extras=True)
     except NameError:
-        # E.g. a name imported under TYPE_CHECKING: FastMCP reports what it cannot evaluate itself
         return []
     return _rewrite(function, hints, container)
 
@@ -64,7 +58,6 @@ def _rewrite(function: Any, hints: dict[str, Any], container: Dependencies) -> l
         rewrite.add(argument)
 
     if not rewrite.clients:
-        # Nothing to rewrite here; the functions it depends on are bound once themselves
         return rewrite.found
     if _read_by_fastmcp(function):
         raise TypeError(
@@ -86,32 +79,25 @@ class _Rewrite:
         self.container = container
         self.hints = hints
         self.found: list[Binding] = []
-        # The arguments left as they are, and the client arguments with their `Depends(...)` default
         self.kept: list[inspect.Parameter] = []
         self.clients: list[inspect.Parameter] = []
 
     def add(self, argument: inspect.Parameter) -> None:
-        if isinstance(argument.default, _DEPENDS):
-            # `reader: Reader = Depends(current_reader)`: the function it depends on takes clients too
+        if isinstance(argument.default, _DEPENDS_MARKER_TYPE):
             self.found.extend(_bind(argument.default.factory, self.container))
         client = client_of(self.hints.get(argument.name, argument.annotation))
         if client is None or isinstance(argument.default, Dependency):
-            # A `Depends(...)`, `CurrentContext()` or other marker of the user's own stays
             self.kept.append(argument)
             return
         binding = Binding(client, self.container, _FASTMCP)
         self.found.append(binding)
-        # Keyword-only: a parameter with a default cannot precede one without, and FastMCP passes every argument
-        # by name
         marker = Depends(binding.get)
         self.clients.append(argument.replace(kind=argument.KEYWORD_ONLY, default=marker))
 
     def arguments(self) -> list[inspect.Parameter]:
         """
-        The arguments of the rewritten signature.
+        The rewritten parameters ordered by parameter kind so keyword-only client defaults sit before `**kwargs`.
         """
-        # Sorted by kind, which keeps the order within each kind: the clients go after the arguments the caller
-        # passes, before `**kwargs`
         arguments = [*self.kept, *self.clients]
         return sorted(arguments, key=operator.attrgetter("kind"))
 
@@ -122,7 +108,7 @@ def _read_by_fastmcp(function: Any) -> bool:
     """
     try:
         from uncalled_for.introspection import _parameter_cache
-    except ImportError:  # pragma: no cover - an uncalled-for that keeps its caches elsewhere
+    except ImportError:  # pragma: no cover
         return False
     return function in _parameter_cache
 

@@ -10,17 +10,15 @@ from nuke_di.mypy.names import CLIENT, class_name, type_statement
 
 def client(hint: Type) -> TypeInfo | None:
     """
-    The client class of a type hint that the container fills: a class, not an alias of one.
+    The concrete `Client` subclass a type hint names, excluding `type` aliases, `NewType`s, and parameterized generics.
     """
     if type_statement(hint) is not None:
         return None
     proper = get_proper_type(hint)
-    # A NewType of a client is a function at runtime, not a class
     if not isinstance(proper, Instance) or proper.type.is_newtype:
         return None
     if not is_client(proper.type):
         return None
-    # `Repository[int]` is a generic alias at runtime; a bare `Repository` is the class, with `Any` parameters to mypy
     if any(not any_of(arg, TypeOfAny.from_omitted_generics) for arg in proper.args):
         return None
     return proper.type

@@ -16,7 +16,6 @@ from nuke_di._integration import Binding, Framework, running
 from nuke_di.core import DI, Dependencies
 from nuke_di.litestar.handlers import _Clients
 
-# Litestar has no `Depends`: it matches dependencies by name, see `_Clients`
 _LITESTAR = Framework(
     name="Litestar",
     not_started="{client} was not started with the app: register its handler when the app is created",
@@ -39,7 +38,6 @@ class ClientPlugin(InitPlugin):
         bindings = _bind_handlers(app_config, self.container)
         _provide(app_config, bindings)
         lifespan = _Lifespan(self.container, list(bindings.values()))
-        # The outermost lifespan, so the app's own lifespans and startup hooks see connected clients
         app_config.lifespan.insert(0, lifespan)
         app_config.on_shutdown.append(lifespan.disconnect)
         return app_config
@@ -89,6 +87,6 @@ def _bind_handlers(app_config: AppConfig, container: Dependencies) -> dict[str, 
 
 
 def _provide(app_config: AppConfig, bindings: dict[str, Binding]) -> None:
-    # On the app, so every layer below sees them, and under the dependencies of the app, which win
+    """Register app-level client providers underneath any explicit app dependencies."""
     provided = {name: Provide(binding.get) for name, binding in bindings.items()}
     app_config.dependencies = {**provided, **app_config.dependencies}

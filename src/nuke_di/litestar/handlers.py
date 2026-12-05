@@ -22,7 +22,7 @@ def _markers() -> tuple[Any, ...]:
     """
     try:
         return _current_markers()
-    except ImportError:  # pragma: no cover - Litestar before 2.23, checked by `make test-litestar-min`
+    except ImportError:  # pragma: no cover
         from litestar.params import Dependency as DependencyKwarg
 
         return (DependencyKwarg(skip_validation=True),)
@@ -47,16 +47,13 @@ class _Clients:
     def __init__(self, app_dependencies: dict[str, Any]) -> None:
         self.app_dependencies = app_dependencies
         self.found: dict[str, type[Client]] = {}
-        # Where each name was found first, for the error about a name taken by two clients
         self.places: dict[str, Any] = {}
 
     def add_handler(self, handler: BaseRouteHandler) -> None:
         if isinstance(handler, WebsocketListenerRouteHandler):
-            # Litestar reads the signature of a listener when it is declared, before nuke-di sees it
             self._refuse_listener(handler)
             return
         if not isinstance(handler, HTTPRouteHandler | WebsocketRouteHandler):
-            # ASGI handlers take no dependencies
             return
 
         provided = self._provided(handler)
@@ -73,7 +70,8 @@ class _Clients:
 
     def _visit(self, call: Any, provided: dict[str, Any]) -> None:
         """
-        Record the client arguments of `call` and annotate them as dependencies for Litestar.
+        Record client arguments of `call` and mark them as explicit Litestar dependencies so Litestar does not
+        parse them from query parameters or emit implicit-dependency warnings.
         """
         function = _function_of(call)
         if function is None:
@@ -81,16 +79,12 @@ class _Clients:
         try:
             hints = get_type_hints(function, include_extras=True)
         except NameError:
-            # E.g. a name imported under TYPE_CHECKING, or the OPTIONS handler Litestar adds: Litestar reports
-            # what it cannot evaluate itself
             return
 
         for name in inspect.signature(call).parameters:
             client = client_of(hints.get(name))
             if client is not None:
                 self._add_client(call, name, client, provided)
-                # Litestar would read the client from the query string otherwise, and warns about a dependency
-                # matched by name without a marker since 2.23
                 function.__annotations__[name] = Annotated[(client, *_MARKERS)]
 
     def _add_client(
@@ -137,7 +131,6 @@ def _function_of(call: Any) -> Any:
     if inspect.isclass(call):
         function = call.__init__
     elif inspect.ismethod(call):
-        # E.g. the handler of a controller
         function = call.__func__
     else:
         function = call

@@ -39,7 +39,6 @@ def wrap_lifespan(
 
     @asynccontextmanager
     async def wrapper(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
-        # The app's own lifespan runs inside, so its startup and shutdown code can use the clients
         async with running(container, bindings()), original(*args, **kwargs) as state:
             yield state
 
@@ -48,12 +47,11 @@ def wrap_lifespan(
 
 
 def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
+    """Refuse startup if the container is already connected or any shared binding is held by another running app."""
     if container.connected:
-        # E.g. by another app on the same container; its clients are left as they are
         raise RuntimeError("nuke-di clients failed to start: the container is already connected")
     busy = next((binding for binding in bindings if binding.instance is not None), None)
     if busy is not None:
-        # A function bound once, shared with an app that runs: filling it would hand that app our clients
         raise RuntimeError(
             f"nuke-di clients failed to start: {sname(busy.client_class)} is filled for another app that is running; "
             f"apps that share a handler function run one at a time"
@@ -61,11 +59,11 @@ def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
 
 
 async def _start(container: Dependencies, bindings: list[Binding]) -> None:
+    """Resolve and connect `bindings`, flushing on resolution failures and wrapping `SystemExit` for servers."""
     try:
         await _connect(container, bindings)
     except BaseException as exc:
         _forget(bindings)
-        # A failed connect() has already flushed the container, a failed resolution has not.
         container.flush()
         if isinstance(exc, SystemExit):
             raise RuntimeError(f"nuke-di clients failed to start: {exc}") from exc

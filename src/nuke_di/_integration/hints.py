@@ -10,24 +10,21 @@ from importlib import import_module
 from importlib.util import find_spec
 from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
-# Python 3.14+ evaluates annotations when they are read: this format keeps a name it cannot evaluate as a
-# ForwardRef instead of raising NameError
-_FORWARDREF: dict[str, Any] = (
+_FORWARDREF_KWARGS: dict[str, Any] = (
     {"annotation_format": import_module("annotationlib").Format.FORWARDREF} if find_spec("annotationlib") else {}
 )
 
 
 def _signature(call: Callable[..., Any]) -> inspect.Signature | None:
     """
-    The signature of `call`. One whose annotations name what cannot be evaluated keeps those names as
-    ForwardRefs on Python 3.14, where reading a signature evaluates them; `None` if it cannot be read even so.
+    The signature of `call`. On Python 3.14+, falls back to `Format.FORWARDREF` so unevaluable annotations stay
+    as `ForwardRef`s; returns `None` when the signature still cannot be read so the framework reports it.
     """
     with suppress(NameError):
         return inspect.signature(call)
     try:
-        return inspect.signature(call, **_FORWARDREF)
+        return inspect.signature(call, **_FORWARDREF_KWARGS)
     except NameError:
-        # Before Python 3.14, or not even as ForwardRefs: the framework reports it
         return None
 
 
@@ -54,10 +51,9 @@ def _probe_hint(
     annotation: Any,
 ) -> dict[str, Any]:
     """
-    `{name: hint}`, the hint `annotation` evaluates to in the namespace of `init`, or `annotation` as written.
+    Evaluate `annotation` alone on a temporary function in `init`'s globals, or return it as written.
     """
     namespace = getattr(inspect.unwrap(init), "__globals__", {})
-    # A function of its own for each hint, evaluated in the namespace of `init`
     probe = types.FunctionType(_probe.__code__, namespace)
     probe.__annotations__ = {name: annotation}
     try:

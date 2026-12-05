@@ -31,14 +31,12 @@ def bind(
     elif inspect.isfunction(call):
         init = call
     else:
-        # Bound methods, callable objects and the `None` of `Depends()`: no signature to replace in place
         return []
 
     bound = _bound(call, container, framework)
     if bound is not None:
         return bound
 
-    # The signature as written, not the one a binding to another container replaced it with
     signature = call.__dict__.get("__nuke_di_signature__") or _signature(call)
     if signature is None:
         return []
@@ -49,8 +47,6 @@ def bind(
     rewrite.reachable.extend(rewrite.own)
     if rewrite.own:
         _install(call, signature, rewrite)
-    # Otherwise there is nothing to rewrite here; the clients of its dependencies are found again on the next
-    # declaration
     return rewrite.reachable
 
 
@@ -60,9 +56,10 @@ def _bound(
     framework: DependsFramework,
 ) -> list[Binding] | None:
     """
-    The clients `call` was bound with already, or `None` when it is to be bound now.
+    Return existing bindings stored on `call.__dict__` (ignoring inherited base-class marks), or `None` to bind.
+
+    Rebinds for a different container when `framework.per_container` is true; refuses cross-framework reuse.
     """
-    # `__dict__`, not getattr(): a subclass must not look bound because its base class is
     marks = call.__dict__
     owner = marks.get("__nuke_di_owner__")
     if owner is None:
@@ -73,9 +70,6 @@ def _bound(
             f"its signature for one framework, so give each framework its own function"
         )
     if owner[0]() is container or not framework.per_container:
-        # Bound already, e.g. a route of an included router copied by an older FastAPI. With
-        # `per_container=True` a function bound to another container is bound again: the handlers declared
-        # before keep the dependencies they captured
         return cast(list[Binding], marks["__nuke_di_bindings__"])
     return None
 
@@ -90,7 +84,6 @@ class _Rewrite:
         self.framework = framework
         self.hints = hints
         self.arguments: list[inspect.Parameter] = []
-        # The clients of the function itself, and those of the dependencies it uses
         self.own: list[Binding] = []
         self.reachable: list[Binding] = []
 
@@ -105,7 +98,6 @@ class _Rewrite:
     def _add_dependency(self, argument: inspect.Parameter, hint: Any) -> None:
         depends = _depends(argument, hint, self.framework.depends)
         if depends is not None:
-            # `Annotated[Auth, Depends()]` depends on the annotated class
             dependency = depends.dependency or _hint_class(hint)
             self.reachable.extend(bind(dependency, self.container, self.framework))
         self.arguments.append(argument.replace(annotation=hint))
@@ -120,8 +112,7 @@ class _Rewrite:
 
 
 def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _Rewrite) -> None:
-    # Annotations are evaluated already: the framework would resolve strings against the wrong module otherwise
-    # A class returns an instance of itself, not what its __init__ is annotated with
+    """Install the rewritten signature with evaluated hints, dropping `__init__`'s return hint for classes."""
     if inspect.isclass(call):
         return_annotation = signature.empty
     else:
@@ -138,7 +129,7 @@ def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _R
 
 class _ClassSignature:
     """
-    The rewritten signature of one class, hidden from its subclasses, which inherit class attributes.
+    The rewritten signature of one class, hidden from its subclasses; returning `None` falls back to default lookup.
     """
 
     def __init__(self, owner: type, signature: inspect.Signature) -> None:
@@ -146,5 +137,4 @@ class _ClassSignature:
         self.signature = signature
 
     def __get__(self, instance: object, owner: type) -> inspect.Signature | None:
-        # `None` makes inspect.signature() compute the signature as usual
         return self.signature if instance is None and owner is self.owner else None

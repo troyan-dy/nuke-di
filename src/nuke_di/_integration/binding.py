@@ -28,30 +28,27 @@ class Framework:
 class DependsFramework(Framework):
     """
     A framework that injects through `Depends(...)` markers in signatures.
+
+    Set `per_container=False` when the framework caches rewritten signatures across apps and containers.
+    Supply `_getter` when the marker must resolve the active app per request (as in `nuke_di.fastapi`).
     """
 
-    # The class of the markers
     depends: type
-    # Builds the marker for a callable
     make_depends: Callable[[Callable[..., Any]], Any]
-    # Whether a function is bound again for every container, for a framework that reads a signature once,
-    # when the handler is declared, so each app keeps the bindings it captured. Otherwise a function is
-    # bound once, and every app that starts resolves the same bindings
     per_container: bool = True
-    # Internal, for nuke_di.fastapi: what the marker of a client argument calls, `binding.get` when not given.
-    # FastAPI's is a callable object that takes the request and finds the client of the app it came to, since
-    # FastAPI reads signatures lazily and serves one function from several apps at once
     _getter: Callable[["Binding"], Callable[..., Any]] | None = None
 
 
 class Binding:
     """
     A client argument of one function, filled with the instance resolved on startup.
+
+    Holds a weak reference to its container so `require()` can distinguish "not started" (container connected)
+    from "not connected" without keeping containers alive.
     """
 
     def __init__(self, client_class: type[Client], container: Dependencies, framework: Framework) -> None:
         self.client_class = client_class
-        # The container that resolves it, or would: it tells "not started" from "not connected"
         self.container = weakref.ref(container)
         self.framework = framework
         self.instance: Client | None = None
@@ -65,7 +62,6 @@ class Binding:
 
         container = self.container()
         if container is not None and container.connected:
-            # The app started, but its startup never saw this function
             raise RuntimeError(self.framework.not_started.format(client=sname(self.client_class)))
         raise RuntimeError(self.framework.not_connected.format(client=sname(self.client_class)))
 

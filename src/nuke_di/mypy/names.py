@@ -15,10 +15,7 @@ from mypy.types import Instance, Type, TypeAliasType, get_proper_type
 CLIENT = "nuke_di.types.Client"
 CONTAINER = "nuke_di.core.Dependencies"
 ENTRYPOINT = "nuke_di._entrypoint.entrypoint"
-# The key of a client's `TypeInfo.metadata`, which the cache keeps
 METADATA = "nuke_di"
-
-# mypy 2.4 asks plugins for the dependencies of a module; before, the checker collects them in `module_refs`
 INDIRECT_DEPS_HOOK = hasattr(Plugin, "get_additional_indirect_deps")
 
 NUKE_DI = ErrorCode("nuke-di", "The container cannot build the clients of a call", "nuke-di")
@@ -68,7 +65,6 @@ def type_name(hint: Type, options: Options) -> str:
         return alias
     proper = get_proper_type(hint)
     if isinstance(proper, Instance) and proper.type.is_newtype:
-        # The repr of a NewType, which the container falls back to, has the module
         module = proper.type.module_name
         return f"{module}.{class_name(proper.type)}"
     if isinstance(proper, Instance) and not proper.args:

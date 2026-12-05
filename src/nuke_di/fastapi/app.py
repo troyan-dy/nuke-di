@@ -32,7 +32,6 @@ def setup(app: FastAPI, container: Dependencies = DI) -> None:
         router.route_class = route_cls
 
     bindings = _AppBindings(route_cls.container)
-    # The app's own lifespan runs inside, so its startup and shutdown code can use the clients
     router.lifespan_context = wrap_lifespan(
         router.lifespan_context,
         route_cls.container,
@@ -41,7 +40,5 @@ def setup(app: FastAPI, container: Dependencies = DI) -> None:
     setattr(app, _APP_BINDINGS, bindings)
 
     _track(router, route_cls)
-    # On the router of the app rather than the app: app.include_router() calls it, and so may the user
     router.include_router = partial(_include_router, router, router.include_router, route_cls)  # type: ignore[method-assign]
-    # FastAPI builds websocket routes without the route class
     router.add_api_websocket_route = _WebSocketAdder(router, router.add_api_websocket_route, route_cls)  # type: ignore[method-assign]

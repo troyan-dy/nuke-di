@@ -31,7 +31,6 @@ def find(dp: Dispatcher, container: Dependencies, kwargs: dict[str, Any]) -> _Fo
 
 def _scan_observers(router: Router, found: _Found) -> None:
     for observer in router.observers.values():
-        # The filters of the observer itself, `router.message.filter(...)`, which run first
         _refuse_filters(observer._handler.filters)
         for handler in observer.handlers:
             callback = handler.callback

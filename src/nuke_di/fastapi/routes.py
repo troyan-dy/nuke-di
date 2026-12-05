@@ -12,8 +12,6 @@ from nuke_di.fastapi.bindings import _ContainerRoute
 from nuke_di.fastapi.tracking import _include, _track, _WebSocketAdder
 from nuke_di.naming import sname
 
-# Where a container keeps its route class: the container is an unhashable dataclass, and keeping it here
-# lets both be garbage collected together
 _ROUTE_CLASS = "_nuke_di_route_class"
 
 
@@ -29,8 +27,8 @@ DI.__dict__[_ROUTE_CLASS] = ClientRoute
 
 
 def _route_class(container: Dependencies) -> type[_ContainerRoute]:
+    """Return the route subclass stored in `container.__dict__`, creating one if missing or copied."""
     route_cls: type[_ContainerRoute] | None = container.__dict__.get(_ROUTE_CLASS)
-    # A copy of a container carries the route class of the original in its attributes
     if route_cls is None or route_cls.container is not container:
         route_cls = type("ContainerRoute", (_ContainerRoute,), {"container": container})
         container.__dict__[_ROUTE_CLASS] = route_cls

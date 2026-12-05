@@ -15,11 +15,10 @@ from nuke_di.mypy.names import METADATA, NUKE_DI, display_names, type_name
 
 class Argument(NamedTuple):
     """
-    One argument of an `__init__` after `self`, as the container reads it.
+    One argument of an `__init__` after `self`, as the container reads it (`hint=None` when unannotated).
     """
 
     name: str
-    # None: no type hint
     hint: Type | None
     positional_only: bool
     has_default: bool
@@ -33,13 +32,9 @@ class Tree:
     def __init__(self, api: CheckerPluginInterface, context: Context, root: str | None, modules: set[str]) -> None:
         self._api = api
         self._context = context
-        # The function `inject()` starts from, named first in every path
         self._root = root
-        # Where the walked clients and their `__init__` are defined, the dependencies of the module of the call
         self._modules = modules
-        # The clients whose arguments are being walked, outermost first
         self.path: list[TypeInfo] = []
-        # The clients walked so far, the ones the container would have built by the next error
         self.walked: dict[str, TypeInfo] = {}
         self.failed = False
 
@@ -115,17 +110,17 @@ def arguments(type_info: TypeInfo, modules: set[str]) -> list[Argument]:
     if not isinstance(init, FuncDef) or init.info.fullname == "builtins.object":
         return []
     modules.add(init.info.module_name)
-    # `self` is the first argument, unless the method takes it through `*args`, which is left out as well
     after_self = enumerate(init.arg_kinds[1:], start=1)
     return [_argument_at(init, index) for index, kind in after_self if not kind.is_star()]
 
 
 def _argument_at(init: FuncDef, index: int) -> Argument:
-    # The type has no name for a positional-only argument, the names recorded on the class do
+    """
+    Build an `Argument` using names recorded in class metadata so positional-only and mangled `__name` parameters
+    are distinguished accurately.
+    """
     recorded: list[str] | None = init.info.metadata.get(METADATA, {}).get("arguments")
     name = list(recorded or init.arg_names)[index]
-    # mypy has no name for `__db` either, which Python mangles to `_Client__db` and passes by keyword. Without
-    # the recorded names the argument is not called positional-only: a wrong error is worse than none
     positional_only = init.arg_names[index] is None and recorded is not None
     if name is not None and name.startswith("__") and not name.endswith("__"):
         name = _mangled(name, init)
@@ -135,7 +130,6 @@ def _argument_at(init: FuncDef, index: int) -> Argument:
 
 
 def _hint_at(init: FuncDef, index: int) -> Type | None:
-    # An `__init__` without any type hint has no type at all
     if not isinstance(init.type, CallableType):
         return None
     hint = init.type.arg_types[index]

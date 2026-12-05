@@ -11,7 +11,6 @@ from nuke_di._integration import client_of
 from nuke_di.aiogram.framework import _SIGNATURE
 from nuke_di.types import Client
 
-# A client argument: its name and its client
 _ClientArgument: TypeAlias = tuple[str, type[Client]]
 
 
@@ -26,14 +25,14 @@ def _client_arguments(call: Any) -> list[_ClientArgument]:
         return []
     try:
         arguments = inspect.signature(target, **_SIGNATURE).parameters
-    except (TypeError, ValueError):  # pragma: no cover - aiogram cannot read such a signature either
+    except (TypeError, ValueError):  # pragma: no cover
         return []
     return _clients_among(arguments, _hints(function, arguments))
 
 
 def _function_of(target: Any) -> Any:
     """
-    The function whose type hints the arguments of `target` have, or `None` for a class.
+    The function whose type hints the arguments of `target` have, or `None` for class-based handlers and non-callables.
     """
     function = inspect.unwrap(target.func) if isinstance(target, functools.partial) else target
     if inspect.ismethod(function):
@@ -41,9 +40,7 @@ def _function_of(target: Any) -> Any:
     if inspect.isfunction(function):
         return function
     if inspect.isclass(function) or not callable(function):
-        # aiogram's class-based handlers take what they need from `self.data`
         return None
-    # A callable object, e.g. a `Filter`
     return type(function).__call__
 
 
@@ -67,7 +64,6 @@ def _hints(function: Any, arguments: Mapping[str, inspect.Parameter]) -> dict[st
     try:
         return get_type_hints(function, include_extras=True)
     except Exception:
-        # Whatever a string annotation raises when it is evaluated
         hints = {}
         for name, argument in arguments.items():
             hint = _hint(function, argument.annotation)

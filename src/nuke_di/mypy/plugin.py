@@ -17,12 +17,10 @@ from nuke_di.mypy.names import CLIENT, CONTAINER, ENTRYPOINT, METADATA
 class NukeDIPlugin(Plugin):
     def __init__(self, options: Options) -> None:
         super().__init__(options)
-        # The modules of the clients the calls of a module walked, by the path of the module
         self._walked: defaultdict[str, set[str]] = defaultdict(set)
         self._calls = _Calls(self._walked)
 
     def get_method_hook(self, fullname: str) -> Callable[[MethodContext], Type] | None:
-        # `owner` names the class of the object, a subclass of `Dependencies` included
         owner, _, method = fullname.rpartition(".")
         if method not in {"resolve", "inject"} or not self._subclasses(owner, CONTAINER):
             return None
