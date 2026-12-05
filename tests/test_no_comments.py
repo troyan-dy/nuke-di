@@ -1,12 +1,22 @@
+import ast
+import io
+import subprocess
+import sys
+import tokenize
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import ModuleType
+from typing import TypeAlias
 
 import pytest
 
+ROOT = Path(__file__).resolve().parent.parent
+SETUP_CFG = ROOT / "setup.cfg"
+Violation: TypeAlias = tuple[int, int, str]
+
 
 def load() -> ModuleType:
-    path = Path(__file__).resolve().parent.parent / "scripts" / "no_comments.py"
+    path = ROOT / "scripts" / "no_comments.py"
     spec = spec_from_file_location("no_comments_script", path)
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
@@ -17,131 +27,146 @@ def load() -> ModuleType:
 no_comments = load()
 
 
-@pytest.mark.parametrize(
-    ("comment", "line", "column"),
-    [
-        ("#!/usr/bin/env python3", 1, 0),
-        ("# -*- coding: utf-8 -*-", 1, 0),
-        ("# coding=utf-8", 2, 0),
-        ("# noqa", 10, 4),
-        ("# noqa: WPS404", 10, 4),
-        ("# noqa: B008, WPS404", 10, 4),
-        ("# ruff: noqa: E501", 1, 0),
-        ("# type: ignore", 10, 4),
-        ("# type: ignore[attr-defined]", 10, 4),
-        ("# type: ignore[attr-defined, unused-ignore]", 10, 4),
-        ("# pyright: ignore[reportArgumentType]", 10, 4),
-        ("# pyright: strict", 1, 0),
-        ("# pragma: no cover", 10, 4),
-        ("# pragma: no branch", 10, 4),
-        ("# fmt: off", 10, 0),
-        ("# fmt: on", 12, 0),
-        ("# fmt: skip", 10, 4),
-        ("# type: ignore[name-defined]  # noqa: F821", 10, 4),
-        ("# type: ignore[type-var]  # pyright: ignore[reportArgumentType]", 10, 4),
-    ],
-)
-def test_allowed_directives(comment: str, line: int, column: int) -> None:
-    assert no_comments.is_allowed_comment(comment, line=line, column=column)
+def run_plugin(source: str) -> list[Violation]:
+    tree = ast.parse(source)
+    tokens = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    raw = no_comments.NoCommentsPlugin(tree, tokens).run()
+    return [error[:3] for error in raw]
+
+
+def positions(errors: list[Violation]) -> list[tuple[int, int]]:
+    return [error[:2] for error in errors]
+
+
+def run_flake8(target: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "flake8", f"--config={SETUP_CFG}", str(target)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
 
 
 @pytest.mark.parametrize(
-    ("comment", "line", "column"),
+    ("comment", "line", "column", "allow_encoding"),
     [
-        ("#", 10, 0),
-        ("# explain why this works", 10, 0),
-        ("#!/usr/bin/env python3", 2, 0),
-        ("#!/usr/bin/env python3", 1, 4),
-        ("# coding: utf-8", 3, 0),
-        ("# noqa: WPS404 - FastMCP reads defaults", 10, 4),
-        ("# pragma: no cover - exercised by CI", 10, 4),
-        ("# type: ignore[nuke-di]  # prose after directive", 10, 4),
-        ("# type: not a directive", 10, 4),
-        ("# pragma: unknown", 10, 4),
-        ("# fmt: something", 10, 4),
-        ("# noqa: WPS404  #", 10, 4),
+        ("#!/usr/bin/env python3", 1, 0, True),
+        ("# -*- coding: utf-8 -*-", 1, 0, True),
+        ("# coding=utf-8", 2, 0, True),
+        ("# vim: set fileencoding=utf-8 :", 1, 0, True),
+        ("# noqa", 10, 4, False),
+        ("# noqa: WPS404", 10, 4, False),
+        ("# noqa: B008, WPS404", 10, 4, False),
+        ("# flake8: noqa", 1, 0, False),
+        ("# flake8: noqa: WPS412", 1, 0, False),
+        ("# ruff: noqa: E501", 1, 0, False),
+        ("# type: ignore", 10, 4, False),
+        ("# type: ignore[attr-defined]", 10, 4, False),
+        ("# type: ignore[attr-defined, unused-ignore]", 10, 4, False),
+        ("# mypy: ignore-errors", 1, 0, False),
+        ('# mypy: disable-error-code="attr-defined"', 1, 0, False),
+        ("# mypy: warn-unused-ignores=false, strict-optional=true", 1, 0, False),
+        ("# pyright: ignore[reportArgumentType]", 10, 4, False),
+        ("# pyright: ignore [reportPrivateUsage]", 10, 4, False),
+        ("# pyright: strict", 1, 0, False),
+        ("# pyright: reportPrivateUsage=false, strict", 1, 0, False),
+        ("# pragma: no cover", 10, 4, False),
+        ("# pragma: no branch", 10, 4, False),
+        ("# fmt: off", 10, 0, False),
+        ("# fmt: on", 12, 0, False),
+        ("# fmt: skip", 10, 4, False),
+        ("# type: ignore[name-defined]  # noqa: F821", 10, 4, False),
+        ("# type: ignore[type-var]  # pyright: ignore[reportArgumentType]", 10, 4, False),
     ],
 )
-def test_disallowed_comments(comment: str, line: int, column: int) -> None:
-    assert not no_comments.is_allowed_comment(comment, line=line, column=column)
+def test_allowed_directives(comment: str, line: int, column: int, allow_encoding: bool) -> None:
+    assert no_comments.is_allowed_comment(comment, line, column, allow_encoding=allow_encoding)
 
 
-def test_strings_and_docstrings_with_hashes_are_allowed(tmp_path: Path) -> None:
-    sample = tmp_path / "sample.py"
-    sample.write_text(
-        '"""# not a comment in docstring."""\nMARKER = "# not a comment in string"\nVALUE = 1  # noqa: WPS432\n',
-        encoding="utf-8",
-    )
-
-    assert no_comments.check_file(sample, root=tmp_path) == []
-
-
-def test_reports_path_line_and_comment(tmp_path: Path) -> None:
-    nested = tmp_path / "pkg"
-    nested.mkdir()
-    target = nested / "bad.py"
-    target.write_text(
-        "first = 1\n# section banner\nsecond = 2  # inline prose\nthird = 3  # pragma: no cover\n",
-        encoding="utf-8",
-    )
-
-    violations = no_comments.check_file(target, root=tmp_path)
-
-    assert violations == [
-        no_comments.Violation("pkg/bad.py", 2, "# section banner"),
-        no_comments.Violation("pkg/bad.py", 3, "# inline prose"),
-    ]
+@pytest.mark.parametrize(
+    ("comment", "line", "column", "allow_encoding"),
+    [
+        ("#", 10, 0, False),
+        ("# explain why this works", 10, 0, False),
+        ("#!/usr/bin/env python3", 2, 0, True),
+        ("#!/usr/bin/env python3", 1, 4, True),
+        ("# coding: utf-8", 3, 0, True),
+        ("# coding: utf-8", 1, 7, False),
+        ("# coding: utf-8 and this explains why", 1, 0, True),
+        ("# avoid hardcoding: values", 1, 0, True),
+        ("# noqa: WPS404 - FastMCP reads defaults", 10, 4, False),
+        ("# pragma: no cover - exercised by CI", 10, 4, False),
+        ("# type: ignore[nuke-di]  # prose after directive", 10, 4, False),
+        ("# type: not a directive", 10, 4, False),
+        ("# mypy: this is prose", 1, 0, False),
+        ("# pragma: unknown", 10, 4, False),
+        ("# fmt: something", 10, 4, False),
+        ("# noqa: WPS404  #", 10, 4, False),
+    ],
+)
+def test_disallowed_comments(comment: str, line: int, column: int, allow_encoding: bool) -> None:
+    assert not no_comments.is_allowed_comment(comment, line, column, allow_encoding=allow_encoding)
 
 
-def test_skips_excluded_directories(tmp_path: Path) -> None:
-    ignored = tmp_path / ".venv" / "lib.py"
-    ignored.parent.mkdir()
-    ignored.write_text("# comment inside venv\n", encoding="utf-8")
-    checked = tmp_path / "app.py"
-    checked.write_text("value = 1\n", encoding="utf-8")
+def test_strings_and_docstrings_with_hashes_are_allowed() -> None:
+    source = '"""# not a comment in docstring."""\nMARKER = "# not a comment in string"\nVALUE = 1  # noqa: WPS432\n'
 
-    assert no_comments.check_paths([tmp_path], root=tmp_path) == []
+    assert run_plugin(source) == []
 
 
-def test_cli_exits_nonzero_and_explains_why(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    target = tmp_path / "module.py"
-    target.write_text("x = 1  # why\n", encoding="utf-8")
+def test_encoding_cookie_allowed_only_before_code() -> None:
+    assert run_plugin("#!/usr/bin/env python3\n# -*- coding: utf-8 -*-\nvalue = 1\n") == []
+    assert run_plugin("\n# coding: latin-1\nvalue = 1\n") == []
 
-    code = no_comments.main([str(target)])
-    captured = capsys.readouterr()
+    inline = run_plugin("value = 1  # coding: utf-8\n")
+    after_code = run_plugin("from __future__ import annotations\n# coding: utf-8\n")
 
-    assert code == 1
-    assert f"{target.as_posix()}:1: forbidden comment: # why" in captured.err
-    assert "make the invariant explicit through structure, naming, types, or tests" in captured.err
+    assert positions(inline) == [(1, 11)]
+    assert positions(after_code) == [(2, 0)]
 
 
-def test_cli_exits_zero_on_clean_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_reports_line_column_and_explanation() -> None:
+    source = "first = 1\n# section banner\nsecond = 2  # inline prose\nthird = 3  # pragma: no cover\n"
+
+    violations = run_plugin(source)
+
+    assert positions(violations) == [(2, 0), (3, 12)]
+    for _, _, message in violations:
+        assert message.startswith("NC001 ")
+        assert "encode the invariant in structure, naming, types, or tests" in message
+
+
+def test_flake8_reports_nc001_on_forbidden_comment(tmp_path: Path) -> None:
+    target = tmp_path / "forbidden.py"
+    target.write_text("value = 1\n# explain why\n", encoding="utf-8")
+
+    completed = run_flake8(target)
+
+    assert completed.returncode == 1
+    assert "NC001" in completed.stdout
+    assert "2:1" in completed.stdout
+    assert "encode the invariant in structure, naming, types, or tests" in completed.stdout
+
+
+def test_flake8_reports_nc001_on_directive_with_trailing_prose(tmp_path: Path) -> None:
+    target = tmp_path / "trailing.py"
+    target.write_text("value = 42  # noqa: WPS432 - magic number\n", encoding="utf-8")
+
+    completed = run_flake8(target)
+
+    assert completed.returncode == 1
+    assert "NC001" in completed.stdout
+
+
+def test_flake8_accepts_clean_file_with_directives(tmp_path: Path) -> None:
     target = tmp_path / "clean.py"
-    target.write_text("x = 1\n", encoding="utf-8")
+    target.write_text(
+        '"""Clean module."""\n\nMARKER = "# hash in string"\nLIMIT = 42  # noqa: WPS432\n',
+        encoding="utf-8",
+    )
 
-    code = no_comments.main([str(target)])
-    captured = capsys.readouterr()
+    completed = run_flake8(target)
 
-    assert code == 0
-    assert captured.err == ""
-
-
-def test_cli_exits_two_on_missing_path(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    missing = tmp_path / "missing.py"
-
-    code = no_comments.main([str(missing)])
-    captured = capsys.readouterr()
-
-    assert code == 2
-    assert "path does not exist" in captured.err
-
-
-def test_malformed_python_file_reports_violation(tmp_path: Path) -> None:
-    broken = tmp_path / "broken.py"
-    broken.write_text('unterminated = "hello\n', encoding="utf-8")
-
-    violations = no_comments.check_file(broken, root=tmp_path)
-
-    assert len(violations) == 1
-    assert violations[0].path == "broken.py"
-    assert "tokenization failed" in violations[0].comment
+    assert completed.returncode == 0, completed.stdout + completed.stderr

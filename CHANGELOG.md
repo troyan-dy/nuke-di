@@ -10,7 +10,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Add `scripts/no_comments.py` to reject non-directive `#` comments across Python files in `make lint` and CI.
+- Add the `NC001` flake8 local plugin (`scripts/no_comments.py`) to forbid non-directive `#` comments across Python files in `make lint` and CI.
 
 ### Changed
 

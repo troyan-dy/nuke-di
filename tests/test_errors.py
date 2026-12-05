@@ -138,8 +138,11 @@ def test_settings_default(monkeypatch: pytest.MonkeyPatch, field: str, expected:
     assert getattr(DependenciesSettings(), field) == expected
 
 
-@pytest.mark.parametrize("field", ["disconnect_timeout", "disconnect_deadline"])
-@pytest.mark.parametrize("invalid", [-1, float("nan")])
+HUGE_NEGATIVE = -(10**400)
+
+
+@pytest.mark.parametrize("field", ["connect_timeout", "disconnect_timeout", "disconnect_deadline"])
+@pytest.mark.parametrize("invalid", [-1, HUGE_NEGATIVE, float("nan")])
 def test_settings_reject_invalid_value(field: str, invalid: float) -> None:
     with pytest.raises(ValueError, match=field):
         DependenciesSettings(**{field: invalid})

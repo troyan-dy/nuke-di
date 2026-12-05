@@ -1,4 +1,3 @@
-import math
 import os
 from dataclasses import dataclass, field
 
@@ -25,7 +24,8 @@ def _disconnect_deadline_from_env() -> float:
 
 
 def _require_non_negative(name: str, seconds: float) -> None:
-    if math.isnan(seconds) or seconds < 0:
+    """Reject negative values and NaN (`not seconds >= 0` avoids converting large ints to float)."""
+    if not seconds >= 0:
         raise ValueError(f"{name} must be >= 0, got {seconds}")
 
 
