@@ -37,7 +37,7 @@ ONE_AFTER_ANOTHER = 3
 GATHERED = 2
 # dependency-injector stops layer by layer, 0.65 s, where the longest chain is 0.36 s
 LAYERED_ABOVE = 0.15
-PRODUCT_PAGE = "product page: 21 clients, connect() of 10–300 ms"  # noqa: RUF001
+PRODUCT_PAGE = "product page: 21 clients, connect() of 10\u2013300 ms"
 COLD = "resolve(), cold"
 SEEN = "resolve(), second container, classes seen before"
 
@@ -215,7 +215,7 @@ def test_sums_the_comparison_up(compare_run: Ran) -> None:
     cached = single(compare_run.startswith("| A cached root "))
 
     assert compare_run.startswith("| Lower is better ")
-    assert "**" in cached and "×)" in cached  # noqa: RUF001
+    assert "**" in cached and "\u00d7)" in cached
     assert compare_run.startswith("| Cold start: the same 10 clients with string annotations ")
 
 
@@ -249,7 +249,7 @@ def product_page(slow: Ran, scenario: str) -> dict[str, Any]:
 
 
 def test_sums_the_slow_connections_up(compare_run: Ran) -> None:
-    assert compare_run.startswith("| Startup: 8 clients, connect() of 1–60 ms ")  # noqa: RUF001
+    assert compare_run.startswith("| Startup: 8 clients, connect() of 1\u201360 ms ")
     assert compare_run.startswith("| Shutdown: the same 8 clients ")
 
 

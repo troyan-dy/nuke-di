@@ -98,7 +98,7 @@ def test_example_tests_pass(tmp_path: Path) -> None:
 class Program(NamedTuple):
     module: str
     args: tuple[str, ...] = ()
-    env: dict[str, str] = {}  # noqa: RUF012  # never mutated
+    env: dict[str, str] | None = None
     exit_code: int = 0
     output: tuple[str, ...] = ()
 
@@ -197,7 +197,7 @@ def command_line(program: Program) -> str:
 
 @pytest.mark.parametrize("program", PROGRAMS, ids=command_line)
 def test_program(program: Program, tmp_path: Path) -> None:
-    env = in_tmp(program.env, tmp_path)
+    env = in_tmp(program.env, tmp_path) if program.env else {}
     completed = run(program.module, *program.args, env=env)
 
     assert completed.returncode == program.exit_code, completed.stdout

@@ -145,6 +145,6 @@ def _figure(duration: float, times: float, highlight: bool) -> str:
     elif times < _SAME_WITHIN:
         ratio = "  the same"
     else:
-        ratio = f"  {times:.1f}× longer"  # noqa: RUF001
+        ratio = f"  {times:.1f}\u00d7 longer"
     figure = seconds(duration)
     return f'{figure}<tspan class="ratio">{ratio}</tspan>'
