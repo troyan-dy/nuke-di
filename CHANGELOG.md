@@ -6,6 +6,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.4] - 2026-12-05
+
+### Changed
+
+- Enforce Ruff `S101` in `src/` and `scripts/` by narrowing the ignore to tests, examples, and benchmarks.
+- Remove `# noqa: B004` in `nuke_di.mcp` and `nuke_di.fastmcp.signatures` using `inspect.getattr_static`.
+- Remove `# noqa: WPS327` in `nuke_di._container.tree.resolve_tree` without changing cold-resolution performance.
+- Remove `# noqa: RUF012`, `# noqa: B018`, and `# noqa: RUF001` ignores across tests, examples, and benchmarks.
+
 ## [3.0.3] - 2026-12-05
 
 ### Added
@@ -1019,7 +1028,8 @@ First public release, extracted from the `nuke.di` package of the nuke framework
   `logging` module under the `nuke_di` logger.
 - Clients no longer get a per-class `_logger` attribute.
 
-[Unreleased]: https://github.com/troyan-dy/nuke-di/compare/v3.0.3...HEAD
+[Unreleased]: https://github.com/troyan-dy/nuke-di/compare/v3.0.4...HEAD
+[3.0.4]: https://github.com/troyan-dy/nuke-di/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/troyan-dy/nuke-di/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/troyan-dy/nuke-di/compare/v3.0.1...v3.0.2
 [3.0.1]: https://github.com/troyan-dy/nuke-di/compare/v3.0.0...v3.0.1
