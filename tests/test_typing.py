@@ -1,8 +1,3 @@
-"""
-The public API under `mypy --strict`, as a user's test file sees it: the examples of the "Testing" guide
-page have to pass without a `type: ignore`, so they are checked straight from docs/guide/testing.md.
-"""
-
 import subprocess
 import sys
 from pathlib import Path
@@ -88,9 +83,6 @@ def strict_mypy(root: Path) -> subprocess.CompletedProcess[str]:
 
 
 def lay_out(root: Path, block: str) -> None:
-    """
-    A block the "Testing" blocks build on, at the file its first line names; the Quick start at quick_start.py.
-    """
     first = block.splitlines()[0]
     name = first.removeprefix("# ") if first.startswith("# app/") else QUICK_START
     path = root / name
@@ -99,9 +91,6 @@ def lay_out(root: Path, block: str) -> None:
 
 
 def lay_out_modules(root: Path) -> None:
-    """
-    The blocks that MODULES names, laid out under `root` with an `__init__.py` in every package.
-    """
     blocks = python_blocks(document(page="workers-and-jobs")) + python_blocks(document())
     for marker in MODULES:
         lay_out(root, next(block for block in blocks if marker in block))
@@ -110,9 +99,6 @@ def lay_out_modules(root: Path) -> None:
 
 
 def header(block: str) -> str:
-    """
-    The imports a "Testing" block needs on top of its own.
-    """
     if "from app." in block:
         return ""
     if "Database" in block:

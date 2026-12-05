@@ -1,8 +1,3 @@
-"""
-Measuring: the samples of one figure, and the timers that take them with garbage collection paused, as `timeit`
-does.
-"""
-
 import gc
 import statistics
 import time
@@ -20,10 +15,6 @@ SampleT = TypeVar("SampleT")
 
 @dataclass
 class Measurement:
-    """
-    The samples of one measurement: seconds per operation, or bytes for a memory figure.
-    """
-
     scenario: str
     shape: str
     size: int | None
@@ -52,9 +43,6 @@ class Measurement:
 
 @contextmanager
 def gc_paused() -> Iterator[None]:
-    """
-    Garbage collection off for the block, so a collection does not land in a sample.
-    """
     gc.disable()
     try:
         yield
@@ -63,9 +51,6 @@ def gc_paused() -> Iterator[None]:
 
 
 def measure(fn: Callable[..., object], loops: int, *args: object) -> float:
-    """
-    Seconds per call of `fn(*args)` over `loops` calls, garbage collection paused.
-    """
     with gc_paused():
         started = time.perf_counter()
         for _ in range(loops):
@@ -74,9 +59,6 @@ def measure(fn: Callable[..., object], loops: int, *args: object) -> float:
 
 
 def collect(sample: Callable[[], SampleT], repeat: int) -> list[SampleT]:
-    """
-    `repeat` samples after one warm-up, which pays the one-off costs such as lazy imports.
-    """
     sample()
     return [sample() for _ in range(repeat)]
 
@@ -87,16 +69,10 @@ def measured(
     loops: int,
     *args: object,
 ) -> list[float]:
-    """
-    The samples of `measure(fn, loops, *args)`, as `collect()` takes them.
-    """
     return collect(partial(measure, fn, loops, *args), repeat)
 
 
 async def timed(run: Callable[..., Awaitable[object]], *args: object) -> float:
-    """
-    Seconds of one `await run(*args)`, garbage collection paused.
-    """
     with gc_paused():
         started = time.perf_counter()
         await run(*args)

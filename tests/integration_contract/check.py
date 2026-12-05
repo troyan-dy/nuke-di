@@ -1,14 +1,17 @@
-"""
-The check of the contract: every case run against one integration, the cases that failed raised together.
-"""
-
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any, TypeAlias
 
 from nuke_di._integration import DependsFramework, Framework
 from nuke_di.core import Dependencies
-from tests.integration_contract.cases import _dependency, _failed_connect, _handler, _not_connected, _override
+from tests.integration_contract.cases import (
+    CASE_NOTES,
+    _dependency,
+    _failed_connect,
+    _handler,
+    _not_connected,
+    _override,
+)
 from tests.integration_contract.outcomes import Send, _events
 
 _Case: TypeAlias = Callable[[Framework, Any, Any], Awaitable[None]]
@@ -19,18 +22,6 @@ async def check(
     make_app: Callable[[Dependencies, Callable[..., Any]], Any],
     run: Callable[[Any, bool], AbstractAsyncContextManager[Send]],
 ) -> None:
-    """
-    Check that an integration fills client arguments and runs the container with the app.
-
-    `make_app(container, handler)` returns a new app set up with `container` that serves `handler`, an `async def`
-    with no arguments but clients. `run(app, lifespan)` is an async context manager that runs the app, with
-    its lifespan only when `lifespan` is true, and yields a `send()` that calls the handler once through the
-    framework and raises what the handler raised. With a `DependsFramework`, a dependency of the handler, in
-    `Annotated[..., framework.make_depends(dependency)]`, takes a client too.
-
-    Raises an `ExceptionGroup` of the cases that failed, each with a note naming its case. The cases share
-    their clients, so two checks do not run at once.
-    """
     cases: list[_Case] = [_handler, _override, _not_connected, _failed_connect]
     if isinstance(framework, DependsFramework):
         cases.insert(1, _dependency)
@@ -41,7 +32,7 @@ async def check(
             await _run_case(case, framework, make_app, run)
         except Exception as exc:
             name = case.__name__.lstrip("_")
-            exc.add_note(f"{framework.name} integration, case {name}: {case.__doc__}")
+            exc.add_note(f"{framework.name} integration, case {name}: {CASE_NOTES[case]}")
             errors.append(exc)
     if errors:
         raise ExceptionGroup(f"the {framework.name} integration breaks the nuke-di contract", errors)

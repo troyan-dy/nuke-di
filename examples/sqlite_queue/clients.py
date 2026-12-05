@@ -8,13 +8,6 @@ from nuke_di import Client
 
 
 class Database(Client):
-    """
-    One sqlite3 connection: the path is read in __init__, the file is opened in connect().
-
-    sqlite3 blocks the event loop for the length of a query, which a local file keeps under a millisecond;
-    a queue on a database server takes an async driver, such as asyncpg, wrapped the same way.
-    """
-
     def __init__(self) -> None:
         default = Path(tempfile.gettempdir()) / "nuke-di-sqlite-queue.db"
         self.path = Path(os.environ.get("QUEUE_DB", default))
@@ -45,10 +38,6 @@ class Task:
 
 
 class TaskQueue(Client):
-    """
-    A queue on one table: put() adds a pending task, claim() takes the oldest one, done() completes it.
-    """
-
     def __init__(self, db: Database) -> None:
         self._db = db
 

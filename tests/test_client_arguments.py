@@ -1,7 +1,3 @@
-"""
-How the container reads `__init__`: once per class, from the code object where it can.
-"""
-
 import inspect
 import logging
 from dataclasses import dataclass
@@ -15,12 +11,10 @@ from nuke_di import Client, Dependencies, InvalidSignatureError
 ENTRY = "__nuke_di_arguments__"
 
 
-class Database(Client):
-    """A client without an `__init__` of its own."""
+class Database(Client): ...
 
 
-class Cache(Client):
-    """A second client without an `__init__`."""
+class Cache(Client): ...
 
 
 class Repository(Client):
@@ -28,8 +22,7 @@ class Repository(Client):
         self.db = db
 
 
-class Inherits(Repository):
-    """The `__init__` of `Repository`, inherited."""
+class Inherits(Repository): ...
 
 
 class Redefines(Repository):

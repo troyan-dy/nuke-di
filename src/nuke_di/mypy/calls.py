@@ -1,8 +1,3 @@
-"""
-The checks of the calls that build clients, `resolve()`, `inject()`, `@entrypoint`, and the type
-`inject()` returns.
-"""
-
 from collections import defaultdict
 from types import MappingProxyType
 from typing import Final
@@ -19,10 +14,6 @@ _BY_KEYWORD: Final = MappingProxyType({ARG_POS: ARG_NAMED, ARG_OPT: ARG_NAMED_OP
 
 
 class _Calls:
-    """
-    The hooks of the calls that build clients, sharing the modules each module's calls walked.
-    """
-
     def __init__(self, walked: defaultdict[str, set[str]]) -> None:
         self._walked = walked
 
@@ -48,9 +39,6 @@ class _Calls:
         return ctx.default_return_type
 
     def _check_function(self, ctx: MethodContext | FunctionContext, func: CallableType) -> list[int] | None:
-        """
-        Validate all annotations before walking client trees, mirroring `injected_arguments()`.
-        """
         name = (func.name or "function").partition(" of ")[0]
         tree = self._tree(ctx, root=name)
         _check_annotations(tree, func, name)
@@ -71,11 +59,6 @@ def first_argument(ctx: MethodContext | FunctionContext) -> ProperType | None:
 
 
 def without_clients(func: CallableType, clients: list[int]) -> CallableType:
-    """
-    The type of `partial(func, **clients)`: `func` without the client arguments.
-
-    An argument after a client one is passed by keyword: a positional one would land on the client's place.
-    """
     kept = _kept(func, clients)
     return func.copy_modified(
         arg_kinds=[kind for _, kind in kept],
@@ -85,9 +68,6 @@ def without_clients(func: CallableType, clients: list[int]) -> CallableType:
 
 
 def _kept(func: CallableType, clients: list[int]) -> list[tuple[int, ArgKind]]:
-    """
-    The non-client arguments of `func`; arguments after the first client become keyword-only and `*args` is dropped.
-    """
     first = min(clients, default=len(func.arg_kinds))
     kept = []
     for index, kind in enumerate(func.arg_kinds):
@@ -107,7 +87,6 @@ def _check_annotations(tree: Tree, func: CallableType, name: str) -> None:
 
 
 def _walk_clients(tree: Tree, func: CallableType, name: str) -> list[int]:
-    """Validate and walk the clients of the function, returning their argument indexes."""
     clients = []
     for index, kind in enumerate(func.arg_kinds):
         if kind.is_star():

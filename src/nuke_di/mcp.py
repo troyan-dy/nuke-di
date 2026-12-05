@@ -1,12 +1,3 @@
-"""
-MCP SDK integration (`mcp` 2.x): the tools of an `MCPServer` and the resolvers they use take clients by type hint.
-
-The `Resolve` markers are in the annotations only while the SDK's `add_tool` reads them, which it does without
-awaiting anything; adding one function from two threads at once is not supported.
-
-See docs/specs/mcp.md and docs/adr/0011-mcp-clients-through-the-sdk-markers.md.
-"""
-
 import functools
 import inspect
 from collections.abc import Callable
@@ -35,10 +26,6 @@ _SavedAnnotation = tuple[Any, str, Any]
 
 
 def setup(server: MCPServer, container: Dependencies = DI) -> None:
-    """
-    Fill client arguments of the tools added to `server` from now on, and run `container` with the server:
-    connect it when the server's lifespan starts, disconnect it when the lifespan ends.
-    """
     bindings: list[Binding] = []
     lowlevel = server._lowlevel_server
     lowlevel.lifespan = wrap_lifespan(lowlevel.lifespan, container, lambda: unique(bindings))
@@ -46,11 +33,6 @@ def setup(server: MCPServer, container: Dependencies = DI) -> None:
 
 
 class _AddTool:
-    """
-    `server.add_tool`, which `@server.tool()` comes to too: the SDK reads the function's annotations once, when
-    the tool is added.
-    """
-
     def __init__(self, add_tool: Callable[..., Any], container: Dependencies, bindings: list[Binding]) -> None:
         self.add_tool = add_tool
         self.container = container
@@ -77,11 +59,6 @@ def _refuse_input_required(fn: Callable[..., Any], found: list[Binding], exc: In
 
 
 class _Annotator:
-    """
-    Annotates the client arguments of a function and of the resolvers it uses with a `Resolve` marker for the
-    time the SDK reads them, and finds their bindings. On exit the functions are left as they were written.
-    """
-
     def __init__(self, container: Dependencies) -> None:
         self.container = container
         self.found: list[Binding] = []
@@ -97,12 +74,10 @@ class _Annotator:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        """Restore annotations in place so Python 3.14 preserves `__annotate__`."""
         for function, name, annotation in reversed(self.saved):
             function.__annotations__[name] = annotation
 
     def annotate(self, call: Callable[..., Any]) -> None:
-        """Temporarily wrap client hints with `Resolve`, leaving resolver cycles and NameErrors to the SDK."""
         function = _annotated_function(call)
         if function is None or id(function) in self.seen:
             return
@@ -129,9 +104,6 @@ class _Annotator:
 
 
 def _annotated_function(call: Callable[..., Any]) -> Any:
-    """
-    The function whose annotations the SDK reads for `call`, or `None` when there is none to annotate.
-    """
     if inspect.ismethod(call):
         return call.__func__
     if inspect.isfunction(call):
@@ -158,9 +130,6 @@ def _refuse_partial(call: functools.partial[Any]) -> None:
 
 
 def _resolver(hint: Any) -> Callable[..., Any] | None:
-    """
-    The function of the `Resolve` marker in an `Annotated[T, Resolve(fn)]` hint.
-    """
     if get_origin(hint) is not Annotated:
         return None
     marker = _first_marker(get_args(hint)[1:], Resolve)

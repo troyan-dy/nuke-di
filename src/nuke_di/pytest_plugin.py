@@ -1,9 +1,3 @@
-"""
-Fixtures for testing code that uses `nuke-di`, registered through the `pytest11` entry point.
-
-Nothing here is autouse: installing `nuke-di` never changes how existing tests run.
-"""
-
 from collections.abc import Iterator
 
 import pytest
@@ -13,9 +7,6 @@ from nuke_di.core import DI, Dependencies
 
 @pytest.fixture
 def di() -> Iterator[Dependencies]:
-    """
-    A fresh container for one test.
-    """
     deps = Dependencies()
     yield deps
     _release(deps, 'the test left the container of the "di" fixture connected')
@@ -23,18 +14,12 @@ def di() -> Iterator[Dependencies]:
 
 @pytest.fixture
 def global_di() -> Iterator[Dependencies]:
-    """
-    The global `DI`, flushed before and after the test.
-    """
     _release(DI, "a previous test left the global DI connected")
     yield DI
     _release(DI, "the test left the global DI connected")
 
 
 def _release(deps: Dependencies, reason: str) -> None:
-    """
-    Flush an idle container, or forget a connected one without awaiting disconnect on a closed test loop.
-    """
     if not deps.connected:
         deps.flush()
         return

@@ -8,10 +8,6 @@ from testing.main import main, register
 
 
 class RecordingMailer(Mailer):
-    """
-    A hand-written fake: the real class with the I/O replaced by a list.
-    """
-
     def __init__(self) -> None:
         self.sent: list[tuple[str, str]] = []
 
@@ -20,7 +16,6 @@ class RecordingMailer(Mailer):
 
 
 async def test_mock_autospec(di: Dependencies) -> None:
-    """di.mock(): an autospec mock with a return value, the calls checked afterwards."""
     db = di.mock(Database)
     db.add_user.return_value = 7
     mailer = di.mock(Mailer)
@@ -34,7 +29,6 @@ async def test_mock_autospec(di: Dependencies) -> None:
 
 
 async def test_mock_follows_the_real_signatures(di: Dependencies) -> None:
-    """An autospec mock rejects a method the client does not have and a call that does not match."""
     db = di.mock(Database)
 
     with pytest.raises(AttributeError):
@@ -44,7 +38,6 @@ async def test_mock_follows_the_real_signatures(di: Dependencies) -> None:
 
 
 async def test_override_with_fake() -> None:
-    """DI.override(client_class, Fake()): a hand-written fake for one block; the other clients stay real."""
     mailer = RecordingMailer()
     with DI.override(Mailer, mailer):
         injected = DI.inject(register)
@@ -56,7 +49,6 @@ async def test_override_with_fake() -> None:
 
 
 async def test_override_autospec_across_two_runs(di: Dependencies) -> None:
-    """override(client_class) without `new`: an autospec mock that survives several `async with` cycles."""
     with di.override(Mailer) as mailer:
         for email in ("dave@example.com", "erin@example.com"):
             users = di.resolve(Signups)
@@ -70,7 +62,6 @@ async def test_override_autospec_across_two_runs(di: Dependencies) -> None:
 
 
 async def test_code_that_calls_global_di(global_di: Dependencies) -> None:
-    """global_di: test code that calls DI.inject() itself; DI is flushed before and after the test."""
     global_di.mock(Database).add_user.return_value = 42
     mailer = global_di.mock(Mailer)
 

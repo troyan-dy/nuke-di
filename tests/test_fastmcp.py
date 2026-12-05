@@ -1,8 +1,3 @@
-"""
-The FastMCP integration: tools, resources and prompts of a `FastMCP` server, and the functions they depend on,
-take clients by type hint, through FastMCP's `Depends`.
-"""
-
 import functools
 import inspect
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -74,7 +69,6 @@ async def call(
     name: str,
     arguments: dict[str, Any] | None = None,
 ) -> Any:
-    """Call a tool through an in-memory client, which runs the server's lifespan."""
     async with MCPClient(server) as client:
         return (await client.call_tool(name, arguments or {})).data
 

@@ -35,20 +35,6 @@ _Lifecycle: TypeAlias = Literal["connecting", "connected", "disconnecting"]
 
 @dataclass(eq=False, repr=False)
 class Dependencies:  # noqa: WPS214
-    """
-    The container: resolves clients from type hints and drives their connect / disconnect lifecycle.
-
-    `resolve()`, `inject()`, `mock()`, `override()` and `flush()` are safe to call from several threads: one lock per
-    container serializes them, so a singleton asked for by two threads at once is built once and a resolve in one
-    thread never sees the path of another as a cycle. The lock is reentrant, for a client whose `__init__` resolves
-    from the same container in the same thread (an `__init__` that waits for another thread to resolve from the
-    container deadlocks). It is not held inside an `override()` block, only while the block registers its
-    Replacement and flushes on exit, so other threads resolve meanwhile and the exit flushes what they resolved.
-    `connect()` and `disconnect()` are not locked: they belong to one event loop; they flip `connected` and take
-    their snapshot of the clients under the lock, so a resolve in flight either completes before a connect() and is
-    connected, or fails after it.
-    """
-
     settings: DependenciesSettings | None = None
     _clients: dict[ClientClass, Registration] = field(default_factory=dict, init=False)
     _state: _Lifecycle | None = field(default=None, init=False)
@@ -78,13 +64,11 @@ class Dependencies:  # noqa: WPS214
 
     @property
     def clients(self) -> Mapping[ClientClass, Client]:
-        """A read-only snapshot of resolved clients and replacements, in registration order."""
         with self._lock:
             return MappingProxyType({key: entry.client for key, entry in self._clients.items()})
 
     @property
     def connected(self) -> bool:
-        """Whether the container is reserved by an active lifecycle, including startup and teardown."""
         return self._state is not None
 
     def flush(self) -> None:
@@ -101,12 +85,6 @@ class Dependencies:  # noqa: WPS214
         await disconnect_all(self)
 
     def resolve(self, client_class: type[ClientT]) -> ClientT:
-        """
-        Return a registered client. Only an idle container can build a missing client.
-
-        Reads lifecycle state before the cache lookup so a lookup started during teardown is refused while a
-        concurrent reset can only swap in fresh registrations.
-        """
         state = self._state
         if state == "disconnecting":
             raise resolve_refused(client_class, state)
@@ -127,13 +105,6 @@ class Dependencies:  # noqa: WPS214
             return resolve_locked(self, client_class)
 
     def inject(self, func: Callable[..., ReturnT]) -> Callable[..., ReturnT]:
-        """
-        Bind the dependencies from the signature of `func`.
-
-        note: `func` may be a function or a class. The result keeps the return type of `func`; its remaining
-        arguments are typed by the mypy plugin of nuke_di only, a type checker cannot subtract the client arguments
-        from a signature on its own.
-        """
         with self._lock:
             return inject_function(self, func)
 
@@ -144,12 +115,6 @@ class Dependencies:  # noqa: WPS214
     def mock(self, client_class: type[ClientT], new: ClientT) -> ClientT: ...
 
     def mock(self, client_class: type[ClientT], new: ClientT | None = None) -> Any:
-        """
-        Register a Replacement for `client_class`, an autospec mock by default; `flush()` drops it.
-
-        An autospec mock returns `Any` so strict type checkers allow mock attributes; a custom Replacement
-        preserves its static type.
-        """
         if not isclient(client_class):
             raise not_a_client(client_class)
         with self._lock:
@@ -169,12 +134,6 @@ class Dependencies:  # noqa: WPS214
 
     @contextlib.contextmanager
     def override(self, client_class: type[ClientT], new: ClientT | None = None) -> Iterator[Any]:
-        """
-        Register a Replacement for `client_class` that lasts until the end of the block, `flush()` included.
-
-        The container must have no resolved clients on entry and is flushed on exit,
-        so nothing resolved with the Replacement outlives the block.
-        """
         with self._lock:
             name = check_overridable(self, client_class)
             replacement = self.mock(client_class, new)
@@ -200,7 +159,6 @@ class Dependencies:  # noqa: WPS214
         return {key: entry.client for key, entry in entries if entry.dependencies is not None}
 
     def _settings(self) -> DependenciesSettings:
-        """Load default settings lazily under the container lock; a failed read leaves `settings` unset."""
         if self.settings is None:
             self.settings = DependenciesSettings()
         return self.settings

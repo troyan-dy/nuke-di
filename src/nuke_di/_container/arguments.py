@@ -1,7 +1,3 @@
-"""
-The arguments of a client's `__init__`, as much of its signature as the container needs, and what is wrong with one.
-"""
-
 import inspect
 from collections.abc import Callable
 from typing import Any, Final, NamedTuple
@@ -14,10 +10,6 @@ VARIADIC: Final = frozenset((inspect.Parameter.VAR_POSITIONAL, inspect.Parameter
 
 
 class Argument(NamedTuple):
-    """
-    One argument of an `__init__`, as much of its signature as the container needs.
-    """
-
     name: str
     positional_only: bool
     has_default: bool
@@ -28,7 +20,6 @@ def _has_plain_code_signature(init: Callable[..., Any]) -> bool:
 
 
 def _code_arguments(init: Callable[..., Any]) -> list[Argument]:
-    """Read parameter metadata from `init.__code__` directly, avoiding `inspect.signature` overhead."""
     code = init.__code__
     first_argument = 1 if code.co_argcount or not code.co_flags & inspect.CO_VARARGS else 0
     first_default = code.co_argcount - len(init.__defaults__ or ())
@@ -44,16 +35,12 @@ def _code_arguments(init: Callable[..., Any]) -> list[Argument]:
 
 
 def init_arguments(init: Callable[..., Any]) -> list[Argument]:
-    """
-    The arguments of `init` after `self`, without `*args` and `**kwargs`.
-    """
     if _has_plain_code_signature(init):
         return _code_arguments(init)
     return _signature_arguments(init)
 
 
 def argument_problem(argument: Argument, hint: Any, *, caller_owned: bool = False) -> str | None:
-    """Explain why an argument cannot be bound. Ordinary arguments of an injected function are caller-owned."""
     if isclient(hint):
         return "is positional-only, a client is passed by keyword" if argument.positional_only else None
     client = optional_client(hint)

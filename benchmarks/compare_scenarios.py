@@ -1,7 +1,3 @@
-"""
-The scenarios of benchmarks/compare.py that register and resolve: `cold` and `warm`.
-"""
-
 import itertools
 from collections.abc import Callable, Iterator
 from functools import partial
@@ -21,9 +17,6 @@ _HINTS: Final = (False, True)
 
 
 def attempt(measurement: Measurement, sample: Callable[[], float], repeat: int) -> Measurement:
-    """
-    `measurement` with its samples, or with the error the library raised on this tree.
-    """
     try:
         measurement.samples = collect(sample, repeat)
     except RecursionError:
@@ -32,11 +25,6 @@ def attempt(measurement: Measurement, sample: Callable[[], float], repeat: int) 
 
 
 def cold_sample(library: Library, build: Callable[[], Tree]) -> float:
-    """
-    One cold start of `library` on classes made for this sample: the same tree every sample would be served
-    by what a library keeps per class after the first one (nuke-di's `__init__` cache, #29), which is the
-    second container of a process and not a startup. Making and decorating the classes stays outside the timing.
-    """
     with built(build) as tree:
         library.prepare(tree)
         return measure(library.cold, 1, tree)

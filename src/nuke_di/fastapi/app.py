@@ -1,7 +1,3 @@
-"""
-setup() of an app: its routes take clients from a container, which runs with the app.
-"""
-
 from functools import partial
 
 from fastapi import FastAPI
@@ -16,10 +12,6 @@ from nuke_di.naming import sname
 
 
 def setup(app: FastAPI, container: Dependencies = DI) -> None:
-    """
-    Fill client arguments of the routes declared on `app` from now on, and run `container` with the app:
-    connect it on startup, disconnect it on shutdown.
-    """
     route_cls = _route_class(container)
     router = app.router
     current = router.route_class

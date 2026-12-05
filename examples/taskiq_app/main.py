@@ -19,9 +19,6 @@ async def running(app_broker: AsyncBroker) -> AsyncIterator[None]:
 
 
 async def result_of(task: AsyncTaskiqDecoratedTask[..., Any], *args: object) -> Any:
-    """
-    What `task` returns for `args`: kicked, then its result awaited.
-    """
     kicked = await task.kiq(*args)
     task_result = await kicked.wait_result()
     return task_result.return_value

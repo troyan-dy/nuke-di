@@ -1,8 +1,3 @@
-"""
-The sections of the picture of benchmarks/product_page.py, from the top: the heading, the tree, and the bars of
-the startup and of the shutdown.
-"""
-
 from collections.abc import Mapping
 from typing import Final
 
@@ -56,9 +51,6 @@ def header(page: ProductPage, figures: Figures, height: float) -> None:
 
 
 def _description(figures: Figures) -> str:
-    """
-    The `<desc>` of the picture: what it shows, in words.
-    """
     ours = seconds(figures[NUKE_DI, STARTUP])
     one_by_one = seconds(figures[DISHKA, STARTUP])
     layered = seconds(figures[DEPENDENCY_INJECTOR, SHUTDOWN])
@@ -75,9 +67,6 @@ def _description(figures: Figures) -> str:
 
 
 def bar_sections(page: ProductPage, places: geometry.Layout, startup: list[BarRow], shutdown: list[BarRow]) -> None:
-    """
-    The startup and the shutdown of every library, on one scale.
-    """
     rows = (*startup, *shutdown)
     scale = geometry.BAR_MAX / max(duration for _, duration, _ in rows)
     rule = places.bars_top - geometry.RULE_GAP
@@ -104,9 +93,6 @@ def _title(page: ProductPage, title: str, top: float) -> None:
 
 
 def _shutdown_note() -> str:
-    """
-    The note over the shutdown bars: the clients that are slow to stop, outlined in the tree, against the others.
-    """
     others = dict(PRODUCT_PAGE_TREE)
     slow = [others.pop(name).disconnect for name in geometry.SLOW_TO_STOP]
     rest = [node.disconnect for node in others.values()]

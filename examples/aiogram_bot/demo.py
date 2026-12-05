@@ -9,9 +9,6 @@ from aiogram_bot.fake_telegram import FakeTelegram, message
 
 
 async def main() -> None:
-    """
-    Run the bot of bot.py against a fake Telegram: three messages come in, the replies are printed.
-    """
     logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(levelname)s %(name)s: %(message)s")
     telegram = FakeTelegram(
         dp,

@@ -12,7 +12,6 @@ async def process(task: Task) -> None:
 
 @entrypoint
 async def consume(queue: TaskQueue) -> None:
-    """Process pending tasks and exit when the queue is empty."""
     while True:
         task = await queue.claim()
         if task is None:

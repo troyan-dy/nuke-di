@@ -1,7 +1,3 @@
-"""
-The cold resolution: a client and its dependencies built in one loop, for trees deeper than the recursion limit.
-"""
-
 import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, TypeAlias
@@ -30,15 +26,6 @@ NO_ARGUMENTS: Iterator[_ClientArgument] = iter(())
 
 
 def resolve_tree(container: "Dependencies", client_class: type[Client]) -> Client:
-    """
-    Build `client_class` and its dependencies, each before its consumer, on an explicit stack of tuple frames.
-
-    Each `Frame` holds `(arguments, init, pending, parent_key)` as a plain tuple for hot-loop speed while
-    `container._resolving` holds every open frame's `client_class` outermost first (supplying cycle checks,
-    error paths, and the resumed parent class via `resolving[-1]`). The inner loop reads `container._clients`
-    directly so a flush inside `__init__` is respected, and pops `client_class` before calling `__init__` so
-    reentrant resolution sees the consumer path.
-    """
     resolving, resolving_set = container._resolving, container._resolving_set
     waiting: list[Frame] = []
     while True:

@@ -1,7 +1,3 @@
-"""
-The Markdown table of the measurements: median and p95, and the figure per client where it makes sense.
-"""
-
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Final, TypeAlias
@@ -18,9 +14,6 @@ _SCALES: Final[Mapping[str, _Scales]] = MappingProxyType(
 
 
 def significant(number: float) -> str:
-    """
-    Three significant digits of a number in [1, 1000).
-    """
     if number >= 100:
         return f"{number:.0f}"
     if number >= 10:
@@ -46,9 +39,6 @@ def table(measurements: Sequence[Measurement]) -> str:
 
 
 def _cells(measurement: Measurement, libraries: bool) -> list[str]:
-    """
-    The row of one measurement: its library in a comparison, the figures or the error.
-    """
     unit = measurement.unit
     if measurement.error is None:
         per_client = measurement.per_client_value
@@ -62,10 +52,6 @@ def _cells(measurement: Measurement, libraries: bool) -> list[str]:
 
 
 def markdown(rows: list[list[str]], numeric: list[bool], *, justified: bool = True) -> str:
-    """
-    `rows` as a Markdown table, the first one the header: the `numeric` columns right-aligned, in the cells unless
-    not `justified`, and in the rule under the header.
-    """
     columns = zip(*rows, strict=True)
     widths = [max(map(len, column)) for column in columns]
     alignment = numeric if justified else [False for _ in numeric]

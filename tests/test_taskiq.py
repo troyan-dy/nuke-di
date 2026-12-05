@@ -72,10 +72,6 @@ class Broken(Client):
 
 
 class QueueBroker(AsyncBroker):
-    """
-    A broker of a real deployment in miniature: a client process kicks into a queue, a worker process listens.
-    """
-
     def __init__(self) -> None:
         super().__init__()
         self.messages: list[bytes] = []
@@ -111,9 +107,6 @@ async def task_result(task: Any, *args: Any) -> Any:
 
 @contextmanager
 def forgetting(shared: Any) -> Iterator[None]:
-    """
-    Forget the shared task `shared`, and the default broker of the shared tasks, on exit.
-    """
     try:
         yield
     finally:
@@ -371,8 +364,7 @@ def test_function_bound_to_fastapi_is_not_registered() -> None:
     assert broker.find_task("fastapi-shared") is None
 
 
-class Session(Client):
-    """A client shared by arguments of the same type."""
+class Session(Client): ...
 
 
 async def two_sessions(first: Session, second: Session) -> bool:

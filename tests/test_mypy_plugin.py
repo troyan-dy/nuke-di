@@ -1,7 +1,3 @@
-"""
-The mypy plugin of nuke_di: mypy, run in this process, reports what the container raises, with the same message.
-"""
-
 import contextlib
 import importlib
 import re
@@ -228,9 +224,6 @@ def mypy(
     *files: str,
     cache: bool = False,
 ) -> list[tuple[str, int, str]]:
-    """
-    Run mypy with the plugin on `files` of `root`: (file, line, message) of every error and note.
-    """
     (root / "mypy.ini").write_text("[mypy]\nplugins = nuke_di.mypy\nwarn_unused_ignores = False\n")
     options = mypy_options(root, cache=cache)
     stdout, stderr, _ = run(root, [*options, "--no-error-summary", *files])
@@ -244,18 +237,12 @@ def mypy_options(root: Path, *, cache: bool) -> list[str]:
 
 
 def error_of(line: str) -> tuple[str, int, str]:
-    """
-    (file, line, message) of a line of mypy's output.
-    """
     match = ERROR.match(line)
     assert match is not None, line
     return match["file"], int(match["line"]), match["message"]
 
 
 def run(root: Path, arguments: list[str]) -> tuple[str, str, int]:
-    """
-    `mypy.api.run()` in `root`, keeping the recursion limit, which mypy raises for the rest of the process.
-    """
     with recursion_limit_kept(), contextlib.chdir(root):
         outcome: tuple[str, str, int] = api.run(arguments)
     return outcome
@@ -287,9 +274,6 @@ def runtime_error(module: Any, root: str) -> str | None:
 
 
 def resolve_calls(roots: tuple[str, ...]) -> str:
-    """
-    A module that resolves each of `roots` of the module clients, one per line from line 3.
-    """
     lines = "".join(f"DI.resolve(clients.{root})\n" for root in roots)
     return f"from nuke_di import DI\nimport clients\n{lines}"
 
@@ -300,9 +284,6 @@ def reported_at(errors: list[tuple[str, int, str]], line: int) -> list[str]:
 
 
 def runtime_errors(module: Any, root: str) -> list[str]:
-    """
-    What the container raises for `root`, as a list of one message or none.
-    """
     expected = runtime_error(module, root)
     return [] if expected is None else [expected]
 
@@ -802,17 +783,11 @@ def test_a_change_deep_in_the_tree_checks_the_call_again(
 
 
 def guide_blocks() -> list[str]:
-    """
-    The blocks of the section of the guide on mypy.
-    """
     text = document(page="clients")
     return split(text[text.index("\n## Checking the tree with mypy\n") :])[1]
 
 
 def guide_example() -> tuple[str, list[str]]:
-    """
-    The source of the mypy example of the guide, and the lines its console shows.
-    """
     blocks = guide_blocks()
     source = next(block for block in blocks if "# tree.py" in block)
     console = next(block for block in blocks if "$ mypy tree.py" in block)

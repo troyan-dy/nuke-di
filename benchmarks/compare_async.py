@@ -1,12 +1,3 @@
-"""
-The scenarios of benchmarks/compare.py that run an event loop: the FastAPI `request`, and `connect`, the startup
-and the shutdown of slow connections.
-
-Slow connections: clients whose connect() and disconnect() sleep, started and stopped through the async lifecycle
-of every library, so the figure is how the library schedules them, not what it costs. The application tree of
-benchmarks/run.py needs 68 ms to start and 16 ms to stop along its longest chain.
-"""
-
 import asyncio
 from collections.abc import Iterator
 from functools import partial
@@ -36,9 +27,6 @@ def request_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
 
 
 async def start_and_stop(start: Start, root: type[Client]) -> tuple[float, float]:
-    """
-    The wall time of the startup and of the shutdown.
-    """
     stops: list[Stop] = []
     startup = await timed(_start, start, root, stops)
     shutdown = await timed(stops[0])

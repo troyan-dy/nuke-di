@@ -1,7 +1,3 @@
-"""
-The shapes of the trees: wide, deep and mixed, each of a given number of clients.
-"""
-
 from collections.abc import Mapping
 from types import MappingProxyType, ModuleType
 from typing import Final, Protocol
@@ -15,9 +11,6 @@ class Shape(Protocol):
 
 
 def wide(size: int, strings: bool = False) -> Tree:
-    """
-    One root that declares `size - 1` clients with no dependencies: a tree two clients deep.
-    """
     module = new_module(strings)
     numbers = range(size - 1)
     leaves = [client(f"Wide{number}", module=module) for number in numbers]
@@ -26,9 +19,6 @@ def wide(size: int, strings: bool = False) -> Tree:
 
 
 def deep(size: int, strings: bool = False) -> Tree:
-    """
-    A chain of `size` clients: a tree `size` clients deep.
-    """
     module = new_module(strings)
     clients: list[type[Client]] = []
     for number in range(size):
@@ -38,10 +28,6 @@ def deep(size: int, strings: bool = False) -> Tree:
 
 
 def mixed(size: int, strings: bool = False) -> Tree:
-    """
-    A pyramid of `size` clients, 1, 2, 4, ... wide from the top; every client depends on two or three of the
-    row below, so the rows share their dependencies like a diamond. About log2(size) clients deep.
-    """
     module = new_module(strings)
     clients: list[type[Client]] = []
     below: list[type[Client]] = []
@@ -52,9 +38,6 @@ def mixed(size: int, strings: bool = False) -> Tree:
 
 
 def _widths(size: int) -> list[int]:
-    """
-    The widths of the rows of a pyramid of `size` clients from the top: 1, 2, 4, ..., then what is left.
-    """
     widths = []
     total = 0
     width = 1
@@ -73,10 +56,6 @@ def _row(
     below: list[type[Client]],
     module: ModuleType | None,
 ) -> list[type[Client]]:
-    """
-    One row of the pyramid: client `number` depends on the clients `2 * number` to `2 * number + 2` of the row
-    `below`, round the row and each once.
-    """
     row = []
     for number in range(width):
         dependencies = list(dict.fromkeys(_picked(below, 2 * number)))
@@ -85,9 +64,6 @@ def _row(
 
 
 def _picked(below: list[type[Client]], first: int) -> list[type[Client]]:
-    """
-    The three clients of the row `below` from `first` on, round the row; none for the bottom row.
-    """
     if not below:
         return []
     width = len(below)

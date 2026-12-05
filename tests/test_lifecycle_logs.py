@@ -16,10 +16,7 @@ class Postgres(Client):
         await asyncio.sleep(0.02)
 
 
-class Redis(Client):
-    """
-    A client with nothing to do: connect() and disconnect() of the base class.
-    """
+class Redis(Client): ...
 
 
 class Payments(Client):
@@ -34,10 +31,6 @@ class Broken(Client):
 
 
 class Untouched(Client):
-    """
-    A client whose connect() and disconnect() are expected never to run.
-    """
-
     touched = False
 
     async def connect(self) -> None:

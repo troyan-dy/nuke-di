@@ -1,7 +1,3 @@
-"""
-The `import` and `memory` scenarios: the import time of the package and the memory of a resolved tree.
-"""
-
 import subprocess
 import sys
 import tracemalloc
@@ -21,9 +17,6 @@ _MICROSECONDS: Final = 1_000_000
 
 
 def import_seconds(module: str) -> float:
-    """
-    The cumulative import time of `module` in a fresh interpreter, from `-X importtime`.
-    """
     process = subprocess.run(  # noqa: S603
         [sys.executable, "-X", "importtime", "-c", f"import {module}"],
         capture_output=True,
@@ -48,9 +41,6 @@ def import_scenario(sizes: list[int], repeat: int) -> Iterator[Measurement]:
 
 @contextmanager
 def traced() -> Iterator[None]:
-    """
-    tracemalloc on for the block.
-    """
     tracemalloc.start()
     try:
         yield

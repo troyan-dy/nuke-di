@@ -3,8 +3,7 @@ import pytest
 from nuke_di import Client, Dependencies
 
 
-class InnerDeps(Client):
-    """A dependency shared by its consumers."""
+class InnerDeps(Client): ...
 
 
 class PublicClient(Client):
@@ -15,8 +14,7 @@ class PublicClient(Client):
         return left + right
 
 
-class NewPublicClient(PublicClient):
-    """A second client class with the same dependency."""
+class NewPublicClient(PublicClient): ...
 
 
 async def test_cached_client() -> None:

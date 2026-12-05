@@ -1,8 +1,3 @@
-"""
-What the container reads from signatures: the clients an `__init__` takes, and the type hints of an injected
-function.
-"""
-
 import inspect
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, get_type_hints
@@ -21,13 +16,6 @@ def client_arguments(
     container: "Dependencies",
     client_class: type[Client],
 ) -> dict[str, type[Client]]:
-    """
-    The arguments of `client_class.__init__` to fill with clients; fail on any other required argument.
-
-    Caches successful reads on the class beside the `__init__` function so subclasses inheriting `__init__`
-    share the entry while subclasses overriding `__init__` compute their own. Skips caching when a custom
-    metaclass forbids attribute assignment.
-    """
     init = client_class.__init__
     if init is object.__init__:
         return {}
@@ -54,7 +42,6 @@ def injected_arguments(
     container: "Dependencies",
     func: Callable[..., Any],
 ) -> dict[str, type[Client]]:
-    """Read and validate the client arguments before resolving any of them."""
     arguments = _annotated_arguments(func)
     try:
         hints = _injected_hints(func, arguments)
@@ -67,7 +54,6 @@ def _injected_hints(
     func: Callable[..., Any],
     arguments: list[Argument],
 ) -> dict[str, Any]:
-    """Evaluate type hints for `func`, merging class annotations and `__init__` hints for classes."""
     hints = get_type_hints(func)
     if inspect.isclass(func):
         names = {argument.name for argument in arguments}

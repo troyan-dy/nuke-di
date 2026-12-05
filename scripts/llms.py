@@ -1,14 +1,3 @@
-"""
-The documentation for coding agents, generated from the pages: llms.txt (https://llmstxt.org), an index
-of the README and the guide, and llms-full.txt, the README and the guide in one file.
-
-    python scripts/llms.py          write llms.txt and llms-full.txt
-    python scripts/llms.py --check  fail when the checked-in files differ from what the pages give
-
-Only the standard library. tests/test_llms.py fails when the files drift from the pages. How a page is read is
-scripts/llms_pages.py.
-"""
-
 import sys
 from pathlib import Path
 from typing import Final
@@ -90,9 +79,6 @@ def index() -> str:
 
 
 def _docs() -> list[str]:
-    """
-    The entries of the README and of every page of the guide, with the description the README gives a page.
-    """
     descriptions = documentation()
     docs = [_entry("README", README, "the pitch, the Quick start, the principles and two examples")]
     for source in SOURCES[1:]:
@@ -112,7 +98,6 @@ def outputs() -> dict[str, str]:
 
 
 def _stale(generated: dict[str, str]) -> list[str]:
-    """The files that differ from what the pages give, or are missing."""
     stale = []
     for name, text in generated.items():
         path = ROOT / name

@@ -1,8 +1,3 @@
-"""
-Where everything of the picture of benchmarks/product_page.py goes: the columns of the tree, the rows of its
-boxes and the bars below it.
-"""
-
 from dataclasses import dataclass
 from typing import Final, NamedTuple
 
@@ -10,10 +5,6 @@ from compare_trees import PRODUCT_PAGE_TREE
 
 
 class Column(NamedTuple):
-    """
-    A column of the tree: where its boxes start, how wide they are, their class and the heading over them.
-    """
-
     left: int
     width: int
     kind: str
@@ -66,10 +57,6 @@ SLOW_TO_STOP: Final = tuple(filter(_stops_slowly, PRODUCT_PAGE_TREE))
 
 @dataclass(frozen=True)
 class Layout:
-    """
-    The top of every box of the tree, then the tops of the sections of bars below it and the height of it all.
-    """
-
     tops: dict[str, float]
     bars_top: float
     startup_top: float
@@ -79,10 +66,6 @@ class Layout:
 
 
 def tops() -> dict[str, float]:
-    """
-    Every connection a row, grouped under its feature; a feature in the middle of its group, the API in the middle
-    of the features.
-    """
     found: dict[str, float] = {}
     row_top: float = TREE_TOP
     for feature in FEATURES:
@@ -97,18 +80,12 @@ def tops() -> dict[str, float]:
 
 
 def _middle(found: dict[str, float], names: tuple[str, ...]) -> float:
-    """
-    Halfway between the tops of the first and the last of `names`.
-    """
     first = found[names[0]]
     last = found[names[-1]]
     return (first + last) / 2
 
 
 def layout(boxes: dict[str, float], startup: int, shutdown: int) -> Layout:
-    """
-    The tree whose boxes start at `boxes`, then the bars of `startup` and of `shutdown` libraries below it.
-    """
     bars_top = max(boxes.values()) + BOX_H + _BARS_GAP
     startup_top = bars_top + HEADING_GAP
     shutdown_heading = startup_top + startup * BAR_STEP + HEADING_GAP
@@ -118,9 +95,6 @@ def layout(boxes: dict[str, float], startup: int, shutdown: int) -> Layout:
 
 
 def chain(name: str, step: str) -> float:
-    """
-    The longest chain of `step` ("connect" or "disconnect") times from `name` down to a client with no dependencies.
-    """
     node = PRODUCT_PAGE_TREE[name]
     below = max((chain(dependency, step) for dependency in node.dependencies), default=0)
     return float(getattr(node, step)) + below

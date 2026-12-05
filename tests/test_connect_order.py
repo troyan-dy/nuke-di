@@ -13,10 +13,6 @@ WITHIN_DEADLINE = 0.5
 
 
 class Probe:
-    """
-    Records the lifecycle calls of the clients below and the peak number of calls running at once.
-    """
-
     def __init__(self) -> None:
         self.events: list[str] = []
         self.running = 0
@@ -55,12 +51,10 @@ class Tracked(Client):
         await probe.run(f"disconnect:{type(self).__name__}")
 
 
-class Postgres(Tracked):
-    """A database, the dependency the other tracked clients share."""
+class Postgres(Tracked): ...
 
 
-class Redis(Tracked):
-    """A cache that depends on nothing, independent of Postgres."""
+class Redis(Tracked): ...
 
 
 class Payments(Tracked):
@@ -114,8 +108,7 @@ async def test_independent_clients_disconnect_concurrently() -> None:
     assert probe.peak == 2
 
 
-class Mocked(Client):
-    """A client the test replaces with a mock, which has nothing to connect."""
+class Mocked(Client): ...
 
 
 class UsesMock(Tracked):
@@ -168,10 +161,6 @@ async def test_failure_cancels_the_clients_still_connecting() -> None:
 
 
 class Signals:
-    """
-    Couples clients of unrelated branches, so a barrier between them deadlocks instead of passing by luck.
-    """
-
     def __init__(self) -> None:
         self.consumer_connected = asyncio.Event()
         self.kafka_disconnected = asyncio.Event()
@@ -349,10 +338,6 @@ async def test_progress_in_the_client_records(caplog: pytest.LogCaptureFixture) 
 
 
 class CancelsItself(Client):
-    """
-    Ends its connect() in a CancelledError of its own, as a client re-raising the cancellation of a task it awaited.
-    """
-
     async def connect(self) -> None:
         raise asyncio.CancelledError
 
@@ -578,10 +563,6 @@ async def test_cancellation_after_the_deadline_still_reports_the_skipped_clients
 
 
 class SlowToStop(Tracked):
-    """
-    Resolved second, disconnects slowest: Postgres waiting for its first consumer only would stop under it.
-    """
-
     def __init__(self, pg: Postgres) -> None:
         self.pg = pg
 

@@ -1,7 +1,3 @@
-"""
-What a type hint is to the container: a client it fills, an optional client it refuses, or surely no client.
-"""
-
 from mypy.nodes import TypeInfo
 from mypy.types import AnyType, Instance, NoneType, Type, TypeOfAny, UnboundType, UnionType, get_proper_type
 
@@ -9,9 +5,6 @@ from nuke_di.mypy.names import CLIENT, class_name, type_statement
 
 
 def client(hint: Type) -> TypeInfo | None:
-    """
-    The concrete `Client` subclass a type hint names, excluding `type` aliases, `NewType`s, and parameterized generics.
-    """
     if type_statement(hint) is not None:
         return None
     proper = get_proper_type(hint)
@@ -29,9 +22,6 @@ def is_client(type_info: TypeInfo) -> bool:
 
 
 def optional_client(hint: Type) -> TypeInfo | None:
-    """
-    The first client of a union with None, as the container names it.
-    """
     hint = get_proper_type(hint)
     if not isinstance(hint, UnionType):
         return None
@@ -46,19 +36,11 @@ def optional_client(hint: Type) -> TypeInfo | None:
 
 
 def any_of(hint: Type, kind: int) -> bool:
-    """
-    Whether the hint is an `Any` of the given kind: `TypeOfAny.unannotated` for an argument without a type hint,
-    `from_omitted_generics` for the parameters of a bare generic class.
-    """
     hint = get_proper_type(hint)
     return isinstance(hint, AnyType) and hint.type_of_any == kind
 
 
 def surely_no_client(hint: Type) -> bool:
-    """
-    Whether mypy knows that the hint is no client: an `Any` of an error or of a module it does not follow, or a
-    variable used as a type, may be one at runtime, alone or in a union.
-    """
     hint = get_proper_type(hint)
     if isinstance(hint, UnionType):
         return all(surely_no_client(member) for member in hint.items)

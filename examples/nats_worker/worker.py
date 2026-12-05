@@ -24,7 +24,6 @@ async def process_order(msg: Msg, orders: Orders) -> None:
 
 @entrypoint
 async def consume(nats: Nats, orders: Orders) -> None:
-    """Receive orders until the process is interrupted."""
     handler = functools.partial(process_order, orders=orders)
     subscription = await nats.connection.subscribe(SUBJECT, queue=QUEUE_GROUP, cb=handler)
     print(f"worker: listening on {SUBJECT}, queue group {QUEUE_GROUP}")

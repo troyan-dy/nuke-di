@@ -1,7 +1,3 @@
-"""
-Every link of the README and the guide pages of docs/guide/ lands on a file and a heading that exist.
-"""
-
 import re
 import textwrap
 from pathlib import Path
@@ -26,7 +22,6 @@ def document(page: str | None = None) -> str:
 
 
 def split(text: str) -> tuple[str, list[str]]:
-    """The prose outside code blocks and the code blocks themselves."""
     prose: list[str] = []
     blocks: list[str] = []
     current: list[str] | None = None
@@ -52,7 +47,6 @@ class CodeBlock(NamedTuple):
 
 
 def code_blocks(text: str) -> list[CodeBlock]:
-    """Every fenced code block of a Markdown document, with its language tag and dedented body."""
     extracted = []
     for raw in split(text)[1]:
         lines = textwrap.dedent(raw).splitlines()
@@ -63,7 +57,6 @@ def code_blocks(text: str) -> list[CodeBlock]:
 
 
 def python_blocks(text: str) -> list[str]:
-    """The Python code blocks of a Markdown document, without the fences."""
     return [block.body for block in code_blocks(text) if block.language == "python"]
 
 
@@ -96,7 +89,6 @@ def anchors(text: str) -> list[str]:
 
 
 def landing(page: str | None, target: str) -> tuple[Path, str]:
-    """The file a relative link of `page` lands on, and the anchor it names there ("" for none)."""
     holder = ROOT / path(page)
     filename, _, anchor = target.partition("#")
     return (holder.parent / filename).resolve(), anchor

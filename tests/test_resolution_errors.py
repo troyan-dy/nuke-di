@@ -22,8 +22,7 @@ class Nest(Client):
         self.chicken = chicken
 
 
-class Database(Client):
-    """A client with nothing to connect."""
+class Database(Client): ...
 
 
 class Repository(Protocol):
@@ -173,8 +172,7 @@ def test_positional_only_client() -> None:
 
 def test_unresolvable_forward_reference() -> None:
     def make() -> type[Client]:
-        class Local(Client):
-            """A client local to make(), which a forward reference cannot reach."""
+        class Local(Client): ...
 
         class Uses(Client):
             def __init__(self, local: "Local") -> None:

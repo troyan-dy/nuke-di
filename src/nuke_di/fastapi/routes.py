@@ -1,7 +1,3 @@
-"""
-The route class and the router that fill client arguments, one route class per container.
-"""
-
 from collections.abc import Callable
 from typing import Any
 
@@ -16,10 +12,6 @@ _ROUTE_CLASS = "_nuke_di_route_class"
 
 
 class ClientRoute(_ContainerRoute):
-    """
-    Route class that fills the arguments typed as clients from the global `DI`.
-    """
-
     container = DI
 
 
@@ -27,7 +19,6 @@ DI.__dict__[_ROUTE_CLASS] = ClientRoute
 
 
 def _route_class(container: Dependencies) -> type[_ContainerRoute]:
-    """Return the route subclass stored in `container.__dict__`, creating one if missing or copied."""
     route_cls: type[_ContainerRoute] | None = container.__dict__.get(_ROUTE_CLASS)
     if route_cls is None or route_cls.container is not container:
         route_cls = type("ContainerRoute", (_ContainerRoute,), {"container": container})
@@ -36,13 +27,6 @@ def _route_class(container: Dependencies) -> type[_ContainerRoute]:
 
 
 class ClientRouter(APIRouter):
-    """
-    `APIRouter` whose routes and dependencies take clients by type hint, from `container`.
-
-    It also fills the clients of its own `dependencies=` and of the `dependencies=` given to its
-    `include_router()`, which FastAPI applies to included routes without their route class.
-    """
-
     def __init__(self, *, container: Dependencies = DI, **kwargs: Any) -> None:
         route_cls = _route_class(container)
         route_class = kwargs.setdefault("route_class", route_cls)

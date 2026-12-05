@@ -24,17 +24,12 @@ def _disconnect_deadline_from_env() -> float:
 
 
 def _require_non_negative(name: str, seconds: float) -> None:
-    """Reject negative values and NaN (`not seconds >= 0` avoids converting large ints to float)."""
     if not seconds >= 0:
         raise ValueError(f"{name} must be >= 0, got {seconds}")
 
 
 @dataclass
 class DependenciesSettings:
-    """
-    Timeouts and disconnect deadline (in seconds) for a `Dependencies` lifecycle.
-    """
-
     connect_timeout: float = field(default_factory=_connect_timeout_from_env)
     disconnect_timeout: float = field(default_factory=_disconnect_timeout_from_env)
     disconnect_deadline: float = field(default_factory=_disconnect_deadline_from_env)

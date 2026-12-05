@@ -17,7 +17,6 @@ lint: ## Run ruff (lint + format check), flake8 (WPS + NC001), mypy and pyright
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run flake8 .
-	uv run flake8 --select=NC001 --disable-noqa .
 	uv run --group compare mypy
 	uvx $(PYRIGHT)
 

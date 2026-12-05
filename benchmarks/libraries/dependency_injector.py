@@ -1,8 +1,3 @@
-"""
-dependency-injector: a provider per class on a container, its arguments named by hand, and a `Resource` per client
-for the lifecycle.
-"""
-
 from collections.abc import Callable
 from dataclasses import fields
 from functools import partial
@@ -17,9 +12,6 @@ from nuke_di import Client
 
 
 def root_provider(tree: Tree) -> Any:
-    """
-    A `Singleton` provider per class on a `DynamicContainer`, wired by the names of the `__init__` arguments.
-    """
     container = containers.DynamicContainer()
     made: dict[str, Any] = {}
     for client_class in tree.clients:
@@ -33,10 +25,6 @@ def _wired(
     client_class: type[Client],
     made: dict[str, Any],
 ) -> dict[str, Any]:
-    """
-    The provider of every argument of `client_class` by name. The type of a field is the class, or its name when
-    the annotations are strings, and the providers are keyed by name.
-    """
     wired = {}
     for field in fields(client_class):  # type: ignore[arg-type]
         hint = field.type

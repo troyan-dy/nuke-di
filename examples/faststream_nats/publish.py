@@ -10,11 +10,6 @@ from faststream_nats.messages import Order
 
 
 class Nats(Client):
-    """
-    A NATS connection that only publishes: a third-party object wrapped as a client. The servers are read in
-    __init__, the broker is made and connected in connect().
-    """
-
     def __init__(self) -> None:
         self.servers = os.environ.get("NATS_URL", "nats://localhost:4222")
         self._broker: NatsBroker | None = None
@@ -38,7 +33,6 @@ class Nats(Client):
 
 
 async def publish(nats: Nats, count: int, customer_id: int) -> None:
-    """Send test orders to the faststream_nats.orders subject."""
     for order_id in range(1, count + 1):
         await nats.send_order(Order(order_id=order_id, amount=Decimal("9.99")), customer_id)
         print(f"published order {order_id}")

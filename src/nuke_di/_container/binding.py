@@ -1,5 +1,3 @@
-"""Bind a callable to the lifetime of the clients captured by its partial."""
-
 import inspect
 from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from contextlib import aclosing
@@ -75,7 +73,6 @@ async def _call_async_generator(
     *args: Any,
     **kwargs: Any,
 ) -> AsyncGenerator[Any, Any]:
-    """Forward the async-generator protocol (`asend`, `athrow`, `aclose`), as Python has no async `yield from`."""
     async with aclosing(_call(bound, lifetime, *args, **kwargs)) as generator:
         next_value: Awaitable[Any] = anext(generator)
         while True:

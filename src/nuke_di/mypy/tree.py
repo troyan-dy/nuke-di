@@ -1,7 +1,3 @@
-"""
-The clients one call would build, walked as the container walks them, with its messages.
-"""
-
 from typing import NamedTuple
 
 from mypy.nodes import Context, FuncDef, TypeInfo
@@ -14,10 +10,6 @@ from nuke_di.mypy.names import METADATA, NUKE_DI, display_names, type_name
 
 
 class Argument(NamedTuple):
-    """
-    One argument of an `__init__` after `self`, as the container reads it (`hint=None` when unannotated).
-    """
-
     name: str
     hint: Type | None
     positional_only: bool
@@ -25,10 +17,6 @@ class Argument(NamedTuple):
 
 
 class Tree:
-    """
-    The clients one call would build, walked in the order of the container, each class once.
-    """
-
     def __init__(self, api: CheckerPluginInterface, context: Context, root: str | None, modules: set[str]) -> None:
         self._api = api
         self._context = context
@@ -58,9 +46,6 @@ class Tree:
         self._api.fail(f"{message}{suffix}", self._context, code=NUKE_DI)
 
     def _check_argument(self, type_info: TypeInfo, argument: Argument) -> None:
-        """
-        The argument as `nuke_di._container.signatures._read_arguments` reads it, with its messages.
-        """
         found = None if argument.hint is None else client(argument.hint)
         if found is None:
             problem = argument_problem(argument, self._api.options)
@@ -85,10 +70,6 @@ class Tree:
 
 
 def argument_problem(argument: Argument, options: Options) -> str | None:
-    """
-    What the container reports for an argument that is not a client, as `argument_problem()` of the container
-    does; `None` for an argument it fills or leaves to its default.
-    """
     hint = argument.hint
     if hint is None:
         return None if argument.has_default else "has no type hint"
@@ -101,11 +82,6 @@ def argument_problem(argument: Argument, options: Options) -> str | None:
 
 
 def arguments(type_info: TypeInfo, modules: set[str]) -> list[Argument]:
-    """
-    The arguments of the `__init__` of `type_info` after `self`, without `*args` and `**kwargs`.
-
-    An `__init__` that mypy has no plain function type for, decorated or overloaded, is left to the container.
-    """
     init = type_info.get_method("__init__")
     if not isinstance(init, FuncDef) or init.info.fullname == "builtins.object":
         return []
@@ -115,10 +91,6 @@ def arguments(type_info: TypeInfo, modules: set[str]) -> list[Argument]:
 
 
 def _argument_at(init: FuncDef, index: int) -> Argument:
-    """
-    Build an `Argument` using names recorded in class metadata so positional-only and mangled `__name` parameters
-    are distinguished accurately.
-    """
     recorded: list[str] | None = init.info.metadata.get(METADATA, {}).get("arguments")
     name = list(recorded or init.arg_names)[index]
     positional_only = init.arg_names[index] is None and recorded is not None
@@ -137,8 +109,5 @@ def _hint_at(init: FuncDef, index: int) -> Type | None:
 
 
 def _mangled(name: str, init: FuncDef) -> str:
-    """
-    The name Python mangles `__name` to in the class of `init`.
-    """
     owner = init.info.name.partition("@")[0].lstrip("_")
     return f"_{owner}{name}"

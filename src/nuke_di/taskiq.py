@@ -1,9 +1,3 @@
-"""
-taskiq integration: tasks and their dependencies take clients by type hint, and the worker runs the container.
-
-See docs/specs/taskiq.md and docs/adr/0003-fastapi-signature-rewrite.md.
-"""
-
 import inspect
 from collections.abc import Callable, Iterable
 from contextlib import AsyncExitStack
@@ -37,11 +31,6 @@ _TASKIQ = DependsFramework(
 
 
 def setup(broker: AsyncBroker, container: Dependencies = DI) -> None:
-    """
-    Fill client arguments of the tasks of `broker` and of their dependencies, and run `container` with the worker:
-    connect it on the worker's startup, before the other startup handlers, and disconnect it once the broker has
-    shut down. A process that only kicks tasks connects nothing.
-    """
     if getattr(broker, "__nuke_di__", False):
         raise TypeError("setup() was already called for this broker")
     tasks = broker.get_all_tasks()
@@ -63,10 +52,6 @@ def _rewrite(func: Callable[..., Any], container: Dependencies) -> list[Binding]
 
 
 def _refuse_client_classes(call: Any, seen: set[int]) -> None:
-    """
-    Raise for a dependency class whose `__init__` takes clients, at any depth: taskiq builds it from that
-    `__init__`, which `bind()` does not rewrite, so the task would fail on every run.
-    """
     if id(call) in seen:
         return
     seen.add(id(call))
@@ -88,19 +73,12 @@ def _refuse_client_classes(call: Any, seen: set[int]) -> None:
 
 
 def _read(call: Any) -> tuple[dict[str, Any], Iterable[inspect.Parameter]]:
-    """
-    The type hints and the arguments of what taskiq calls for `call`: its `__init__` for a class.
-    """
     init = call.__init__ if inspect.isclass(call) else call
     hints = get_type_hints(init, include_extras=True)
     return hints, inspect.signature(init).parameters.values()
 
 
 def _dependency_of(argument: inspect.Parameter, hint: Any) -> Any:
-    """
-    The class or function an argument given a `TaskiqDepends()` depends on, or `None`; a client is no
-    dependency.
-    """
     if client_of(hint, _TASKIQ.depends) is not None:
         return None
     marker: Any = None
@@ -113,11 +91,6 @@ def _dependency_of(argument: inspect.Parameter, hint: Any) -> Any:
 
 
 class _Task:
-    """
-    `broker.task`, which rewrites the function of every task declared after setup() before taskiq registers it:
-    `register_task()` goes through it too.
-    """
-
     def __init__(self, task: Callable[..., Any], container: Dependencies) -> None:
         self.original = task
         self.container = container
@@ -136,12 +109,6 @@ class _Task:
 
 
 class _Worker:
-    """
-    The container's run in a worker: entered on the WORKER_STARTUP event, which only a worker process and an
-    InMemoryBroker fire, and left when `broker.shutdown()` returns, after the shutdown handlers, the middlewares and
-    the result backend have stopped. It stands in for `broker.shutdown`.
-    """
-
     def __init__(self, broker: AsyncBroker, container: Dependencies) -> None:
         self.broker = broker
         self.container = container
@@ -162,14 +129,10 @@ class _Worker:
         self.stack = stack
 
     def _bindings(self) -> list[Binding]:
-        """
-        The clients of every task the broker serves and of the dependencies they use, each once.
-        """
         tasks = self.broker.get_all_tasks().values()
         return unique(binding for task in tasks for binding in _rewrite(task.original_func, self.container))
 
     async def _drain(self) -> None:
-        """Wait for background tasks on an InMemoryBroker before running `broker.shutdown()`."""
         wait_all = getattr(self.broker, "wait_all", None)
         if self.stack is not None and wait_all is not None:
             await wait_all()

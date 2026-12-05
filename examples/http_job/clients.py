@@ -5,20 +5,12 @@ from nuke_di import Client
 
 
 class Settings(Client):
-    """
-    The environment, read once when the container builds the tree.
-    """
-
     def __init__(self) -> None:
         self.pypi_url = os.environ.get("PYPI_URL", "https://pypi.org")
         self.timeout = float(os.environ.get("HTTP_TIMEOUT_SECONDS", "5"))
 
 
 class PyPI(Client):
-    """
-    The PyPI JSON API over one httpx.AsyncClient: created in connect(), closed in disconnect().
-    """
-
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._settings = settings
         self._transport = transport

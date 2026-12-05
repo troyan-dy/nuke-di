@@ -1,7 +1,3 @@
-"""
-The `resolve` scenario: resolve() of a tree, cold, on a second container and from the cache.
-"""
-
 import itertools
 from collections.abc import Callable, Iterator
 from functools import partial
@@ -18,19 +14,11 @@ _HINTS: Final = (False, True)
 
 
 def cold_resolve(build: Callable[[], Tree]) -> float:
-    """
-    `resolve()` of a root on a fresh container, the classes never resolved before: `build` makes them for
-    every sample, outside the timing, so nothing a process keeps per class (#29) can serve them.
-    """
     with built(build) as tree:
         return measure(Dependencies().resolve, 1, tree.root)
 
 
 def seen_resolve(root: type[Client]) -> float:
-    """
-    `resolve()` of a root on a fresh container, the classes resolved before in this process: what every
-    test of a session pays after the first one.
-    """
     return measure(Dependencies().resolve, 1, root)
 
 

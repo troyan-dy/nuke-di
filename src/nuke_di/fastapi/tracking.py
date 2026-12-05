@@ -1,8 +1,3 @@
-"""
-What the routers of an app add to the routes they include, tracked for the app's startup to resolve: FastAPI
-builds websocket routes and applies the `dependencies=` of routers without the route class.
-"""
-
 from collections.abc import Callable
 from typing import Any, TypeAlias
 
@@ -15,21 +10,12 @@ _Include: TypeAlias = tuple[APIRouter, list[Binding]]
 
 
 class _Tracked:
-    """
-    Router-level dependencies and included routers tracked on a router for lazy FastAPI 0.14x resolution.
-    """
-
     def __init__(self, dependencies: list[Binding]) -> None:
         self.dependencies = dependencies
         self.includes: list[_Include] = []
 
 
 class _WebSocketAdder:
-    """
-    `add_api_websocket_route()` wrapper that binds client arguments before FastAPI constructs the route and
-    attaches the bindings to the newly appended route.
-    """
-
     def __init__(self, router: APIRouter, add: Callable[..., None], route_cls: type[_ContainerRoute]) -> None:
         self.router = router
         self.add = add
@@ -67,17 +53,11 @@ def _include_router(
     router: APIRouter,
     **kwargs: Any,
 ) -> None:
-    """
-    `include_router()` of the router of an app set up by setup(), with `include_router` the original.
-    """
     _include(owner, router, kwargs, route_cls, "this app")
     include_router(router, **kwargs)
 
 
 def _router_bindings(router: APIRouter) -> list[Binding]:
-    """
-    The clients of every route an app serves through `router`, each once.
-    """
     found: list[Binding] = []
     _collect(router, found)
     return unique(found)

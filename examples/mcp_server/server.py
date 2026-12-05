@@ -1,7 +1,3 @@
-"""
-The bookshop as an MCP server on the official SDK. Run it over stdio: `python -m mcp_server.server`.
-"""
-
 from mcp.server.mcpserver import MCPServer
 from nuke_di.mcp import setup
 
@@ -11,15 +7,13 @@ server = MCPServer("bookshop")
 setup(server)
 
 
-@server.tool()
+@server.tool(description="How many books of a genre the shop has.")
 async def count_books(genre: str, catalog: Catalog) -> int:
-    """How many books of a genre the shop has."""
     return await catalog.count(genre)
 
 
-@server.tool()
+@server.tool(description="The titles of a genre.")
 async def list_books(genre: str, db: Database) -> list[str]:
-    """The titles of a genre."""
     return await db.titles(genre)
 
 

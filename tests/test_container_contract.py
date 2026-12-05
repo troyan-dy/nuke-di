@@ -20,8 +20,7 @@ class Database(Client):
         self.connected = True
 
 
-class Cache(Client):
-    """A class outside the resolved dependency graph."""
+class Cache(Client): ...
 
 
 class PausesOnDisconnect(Client):

@@ -2,10 +2,6 @@ from nuke_di import Client
 
 
 class Database(Client):
-    """
-    Stands in for a connection pool: the users live in a dict.
-    """
-
     def __init__(self) -> None:
         self._users: dict[int, str] = {}
 
@@ -24,10 +20,6 @@ class Database(Client):
 
 
 class Mailer(Client):
-    """
-    Stands in for an SMTP connection: a mail is printed.
-    """
-
     async def connect(self) -> None:
         print("mailer: connected")
 

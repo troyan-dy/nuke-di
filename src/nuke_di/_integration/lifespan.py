@@ -1,7 +1,3 @@
-"""
-The container connected for the time an app runs, with the clients its handlers take.
-"""
-
 import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -14,9 +10,6 @@ from nuke_di.naming import sname
 
 @asynccontextmanager
 async def running(container: Dependencies, bindings: list[Binding]) -> AsyncIterator[None]:
-    """
-    Resolve the clients of `bindings` and connect `container` for the time an app runs.
-    """
     _refuse_busy(container, bindings)
     await _start(container, bindings)
     try:
@@ -30,10 +23,6 @@ def wrap_lifespan(
     container: Dependencies,
     bindings: Callable[[], list[Binding]],
 ) -> Callable[..., Any]:
-    """
-    A lifespan that runs `original` inside `container`, connected with the clients `bindings()` finds on
-    startup; refuses an app set up already.
-    """
     if getattr(original, "__nuke_di__", False):
         raise TypeError("setup() was already called for this app")
 
@@ -47,7 +36,6 @@ def wrap_lifespan(
 
 
 def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
-    """Refuse startup if the container is already connected or any shared binding is held by another running app."""
     if container.connected:
         raise RuntimeError("nuke-di clients failed to start: the container is already connected")
     busy = next((binding for binding in bindings if binding.instance is not None), None)
@@ -59,7 +47,6 @@ def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
 
 
 async def _start(container: Dependencies, bindings: list[Binding]) -> None:
-    """Resolve and connect `bindings`, flushing on resolution failures and wrapping `SystemExit` for servers."""
     try:
         await _connect(container, bindings)
     except BaseException as exc:

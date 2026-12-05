@@ -1,10 +1,3 @@
-"""
-The `connect` scenario: connect() and disconnect() of a container against the same coroutines without it.
-
-The references without the container await one coroutine after another, which is what they time, so they live
-in benchmarks/run.py and come in as arguments.
-"""
-
 import asyncio
 from collections.abc import Callable, Coroutine, Iterator
 from functools import partial
@@ -32,11 +25,6 @@ def connect_sample(
     direct: list[float],
     reference: Reference,
 ) -> float:
-    """
-    One connect and disconnect of a container with `roots` resolved, then the same clients through
-    `reference` without the container; the sample is the difference, the two figures go into `library`
-    and `direct`.
-    """
     deps = Dependencies()
     for root in roots:
         deps.resolve(root)
@@ -64,9 +52,6 @@ def connect_scenario(
     ideal: Reference,
     critical_path: Reference,
 ) -> Iterator[Measurement]:
-    """
-    `ideal` awaits the coroutines of the clients one after another, `critical_path` schedules them by hand.
-    """
     for shape, build in _TREES.items():
         for size in sizes:
             yield from _tree_figures(shape, build(size), size, repeat, ideal)

@@ -1,7 +1,3 @@
-"""
-The parts of the picture of benchmarks/product_page.py: a box of the tree and a bar of a library.
-"""
-
 from html import escape
 from typing import Final, TypeAlias
 
@@ -27,14 +23,7 @@ def seconds(duration: float) -> str:
 
 
 class ProductPage(Drawing):
-    """
-    The picture: the boxes of the tree and the bars of the libraries, on the elements of a drawing.
-    """
-
     def tree(self, tops: dict[str, float]) -> None:
-        """
-        The headings of the columns, the edges from every client to its consumers, then the boxes over them.
-        """
         for column in geometry.COLUMNS:
             self.text(column.heading, class_="column", x=column.left, y=geometry.COLUMN_Y)
         self._edges(tops)
@@ -130,9 +119,6 @@ class ProductPage(Drawing):
 
 
 def _figure(duration: float, times: float, highlight: bool) -> str:
-    """
-    The figure of a bar, then nothing on nuke-di's, the same or how much longer than nuke-di it takes.
-    """
     if highlight:
         ratio = ""
     elif times < _SAME_WITHIN:

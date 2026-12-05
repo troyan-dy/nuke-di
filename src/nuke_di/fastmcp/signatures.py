@@ -1,8 +1,3 @@
-"""
-The signature rewrite of FastMCP: a `Depends(...)` default for every client argument of a function and of the
-functions it depends on.
-"""
-
 import functools
 import inspect
 import operator
@@ -26,12 +21,6 @@ _DEPENDS_MARKER_TYPE: type[Any] = type(Depends(lambda: None))
 
 
 def _bind(call: Any, container: Dependencies) -> list[Binding]:
-    """
-    Give every client argument of `call` and its dependencies a keyword-only `Depends(...)` default once per
-    function, returning their bindings.
-
-    FastMCP reads `Depends(...)` from defaults (not `Annotated[...]`) and caches signatures per function.
-    """
     function = call.__func__ if inspect.ismethod(call) else call
     if not inspect.isfunction(function):
         _refuse(call)
@@ -71,10 +60,6 @@ def _rewrite(function: Any, hints: dict[str, Any], container: Dependencies) -> l
 
 
 class _Rewrite:
-    """
-    The arguments of one signature as FastMCP is to read them, and the clients found on the way.
-    """
-
     def __init__(self, container: Dependencies, hints: dict[str, Any]) -> None:
         self.container = container
         self.hints = hints
@@ -95,17 +80,11 @@ class _Rewrite:
         self.clients.append(argument.replace(kind=argument.KEYWORD_ONLY, default=marker))
 
     def arguments(self) -> list[inspect.Parameter]:
-        """
-        The rewritten parameters ordered by parameter kind so keyword-only client defaults sit before `**kwargs`.
-        """
         arguments = [*self.kept, *self.clients]
         return sorted(arguments, key=operator.attrgetter("kind"))
 
 
 def _read_by_fastmcp(function: Any) -> bool:
-    """
-    Whether FastMCP, through uncalled-for, has cached the dependencies of `function` already.
-    """
     try:
         from uncalled_for.introspection import _parameter_cache
     except ImportError:  # pragma: no cover
@@ -114,10 +93,6 @@ def _read_by_fastmcp(function: Any) -> bool:
 
 
 def _refuse(call: Any) -> None:
-    """
-    A `functools.partial`, a callable object or a class that takes clients: refuse it instead of letting FastMCP
-    report the client as a type it does not know.
-    """
     try:
         hints, names = _read(call)
     except (NameError, TypeError, ValueError):
@@ -135,17 +110,11 @@ def _refuse(call: Any) -> None:
 def _read(
     call: Any,
 ) -> tuple[dict[str, Any], Mapping[str, inspect.Parameter]]:
-    """
-    The type hints of what FastMCP calls for `call`, and the arguments of `call`.
-    """
     hints = get_type_hints(_shape(call)[0], include_extras=True)
     return hints, inspect.signature(call).parameters
 
 
 def _shape(call: Any) -> tuple[Any, str]:
-    """
-    What FastMCP calls for `call`, and how the error names `call`.
-    """
     if isinstance(call, functools.partial):
         return call.func, f"a functools.partial of {sname(call.func)}"
     if inspect.isclass(call):

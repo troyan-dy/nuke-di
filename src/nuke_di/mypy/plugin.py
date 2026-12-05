@@ -1,7 +1,3 @@
-"""
-The plugin: the hooks mypy calls, and the arguments of the clients recorded for the cache.
-"""
-
 from collections import defaultdict
 from collections.abc import Callable
 
@@ -33,19 +29,9 @@ class NukeDIPlugin(Plugin):
         return _record_arguments if self._subclasses(fullname, CLIENT) else None
 
     def get_additional_indirect_deps(self, file: MypyFile) -> set[str]:  # noqa: WPS110
-        """
-        The modules of the clients the calls of `file` walked.
-
-        A module is checked again when a module it depends on changes its interface, and a call depends on every
-        client of its tree, not only on the ones it imports: `Checkout -> Profiles -> Postgres` breaks in the module
-        of `Postgres`.
-        """
         return self._walked.pop(file.path, set())
 
     def _subclasses(self, fullname: str, base: str) -> bool:
-        """
-        Whether `fullname` names a class that is `base` or a subclass of it.
-        """
         node = self.lookup_fully_qualified(fullname)
         type_info = None if node is None else node.node
         return isinstance(type_info, TypeInfo) and type_info.has_base(base)
@@ -56,12 +42,6 @@ def plugin(version: str) -> type[Plugin]:
 
 
 def _record_arguments(ctx: ClassDefContext) -> None:
-    """
-    Keep the argument names of a client's own `__init__`, positional-only ones included.
-
-    The type of a function has no name for a positional-only argument, and the definition that has it is not in the
-    cache; the metadata of the class is.
-    """
     init = ctx.cls.info.names.get("__init__")
     if init is not None and isinstance(init.node, FuncDef):
         names = [argument.variable.name for argument in init.node.arguments]

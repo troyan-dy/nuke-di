@@ -11,7 +11,6 @@ from service_layout.workers.outbox import relay
 
 
 async def test_relay_publishes_and_marks_sent(di: Dependencies, tmp_path: Path) -> None:
-    """The worker finishes its batch and marks the rows sent after the application requests a stop."""
     di.mock(
         Settings,
         Settings(db_path=str(tmp_path / "orders.db"), poll_seconds=0.01),
@@ -35,7 +34,6 @@ async def test_relay_publishes_and_marks_sent(di: Dependencies, tmp_path: Path) 
 
 
 async def test_cleanup() -> None:
-    """The job is a plain coroutine on import: call it with a mock and a parameter."""
     outbox = AsyncMock()
     outbox.delete_sent.return_value = 3
 
@@ -45,7 +43,6 @@ async def test_cleanup() -> None:
 
 
 async def test_cleanup_keeps_recent_and_pending_rows(di: Dependencies, tmp_path: Path) -> None:
-    """With a real SQLite file: only the sent rows older than the cutoff are deleted."""
     di.mock(Settings, Settings(db_path=str(tmp_path / "orders.db")))
     orders, outbox = di.resolve(Orders), di.resolve(Outbox)
 
@@ -59,9 +56,6 @@ async def test_cleanup_keeps_recent_and_pending_rows(di: Dependencies, tmp_path:
 
 
 async def seed(orders: Orders, outbox: Outbox) -> None:
-    """
-    Three orders, the events of the first two sent just now.
-    """
     for product in ("book", "pen", "lamp"):
         await orders.create(product, 1)
     rows = await outbox.pending(limit=10)

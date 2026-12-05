@@ -62,8 +62,7 @@ class FakeDatabase(Database):
         return "alice"
 
 
-class Session(Client):
-    """A client shared by arguments of the same type."""
+class Session(Client): ...
 
 
 class Pooled(Client):
@@ -81,8 +80,7 @@ class Unbuildable(Client):
         self.retries = retries
 
 
-class CustomRoute(APIRoute):
-    """A route class of the app's own, which fills no clients."""
+class CustomRoute(APIRoute): ...
 
 
 def make_app(deps: Dependencies, **kwargs: Any) -> FastAPI:
@@ -487,9 +485,6 @@ def test_routes_of_dropped_apps_are_not_connected() -> None:
 
 
 def collectable_container() -> weakref.ref[Dependencies]:
-    """
-    A reference to the container of an app set up and dropped.
-    """
     deps = Dependencies()
     app = make_app(deps)
     app.get("/users/{user_id}")(greet)
@@ -568,9 +563,6 @@ def audits() -> list[str]:
 
 
 def audited(*class_names: str) -> list[str]:
-    """
-    The audits of one served() per class of the database: one per request, four requests each.
-    """
     return [f"audit: {class_name}" for class_name in class_names for _ in range(4)]
 
 
@@ -588,9 +580,6 @@ def make_nested_app(deps: Dependencies) -> FastAPI:
 
 
 def served(client: TestClient) -> list[str]:
-    """
-    What every route of a nested app answers, in order.
-    """
     answers = [
         client.get("/outer/users/1").json(),
         client.get("/outer/inner/users/2").json(),
@@ -960,9 +949,6 @@ def test_websocket_endpoint_gets_clients() -> None:
 
 
 def chatted(client: TestClient, path: str, text: str) -> str:
-    """
-    What the chat at `path` answers to `text`.
-    """
     with client.websocket_connect(path) as ws:
         ws.send_text(text)
         return ws.receive_text()

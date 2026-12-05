@@ -1,10 +1,3 @@
-"""
-The signature rewrite: the client arguments of a function, and of the dependencies it uses, annotated with the
-framework's marker of a getter for the instance resolved on startup, so the framework's own DI fills them.
-
-See docs/adr/0003-fastapi-signature-rewrite.md.
-"""
-
 import inspect
 import weakref
 from collections.abc import Callable
@@ -22,10 +15,6 @@ def bind(
     container: Dependencies,
     framework: DependsFramework,
 ) -> list[Binding]:
-    """
-    Rewrite the signature of `call` and of the dependencies it uses, so the framework fills its clients;
-    return the clients of all of them.
-    """
     if inspect.isclass(call):
         init: Callable[..., Any] = call.__init__
     elif inspect.isfunction(call):
@@ -55,11 +44,6 @@ def _bound(
     container: Dependencies,
     framework: DependsFramework,
 ) -> list[Binding] | None:
-    """
-    Return existing bindings stored on `call.__dict__` (ignoring inherited base-class marks), or `None` to bind.
-
-    Rebinds for a different container when `framework.per_container` is true; refuses cross-framework reuse.
-    """
     marks = call.__dict__
     owner = marks.get("__nuke_di_owner__")
     if owner is None:
@@ -75,10 +59,6 @@ def _bound(
 
 
 class _Rewrite:
-    """
-    The arguments of one signature as the framework is to read them, and the clients found on the way.
-    """
-
     def __init__(self, container: Dependencies, framework: DependsFramework, hints: dict[str, Any]) -> None:
         self.container = container
         self.framework = framework
@@ -112,7 +92,6 @@ class _Rewrite:
 
 
 def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _Rewrite) -> None:
-    """Install the rewritten signature with evaluated hints, dropping `__init__`'s return hint for classes."""
     if inspect.isclass(call):
         return_annotation = signature.empty
     else:
@@ -128,10 +107,6 @@ def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _R
 
 
 class _ClassSignature:
-    """
-    The rewritten signature of one class, hidden from its subclasses; returning `None` falls back to default lookup.
-    """
-
     def __init__(self, owner: type, signature: inspect.Signature) -> None:
         self.owner = owner
         self.signature = signature

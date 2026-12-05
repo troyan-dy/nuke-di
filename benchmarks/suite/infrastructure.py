@@ -1,20 +1,9 @@
-"""
-An application: clients whose connect() and disconnect() take the time a real connection does, in a tree with
-slack between its branches, so the wall time is what a startup and a shutdown take, against the critical path: a
-client that waited for more than its own dependencies would show (#28). These are its connections; its services
-are in suite/application.py.
-"""
-
 import asyncio
 
 from nuke_di import Client
 
 
 class Sleeper(Client):
-    """
-    A client whose connect() and disconnect() sleep for a fixed time.
-    """
-
     connect_seconds: float = 0
     disconnect_seconds: float = 0
     dependencies: tuple["Sleeper", ...] = ()

@@ -1,7 +1,3 @@
-"""
-The client arguments of a handler, a filter or a startup handler, as aiogram reads its signature.
-"""
-
 import functools
 import inspect
 from collections.abc import Mapping
@@ -15,10 +11,6 @@ _ClientArgument: TypeAlias = tuple[str, type[Client]]
 
 
 def _client_arguments(call: Any) -> list[_ClientArgument]:
-    """
-    The arguments of `call` whose type hint is a client, as aiogram reads them: through `functools.wraps`, and
-    without the arguments a `functools.partial` binds.
-    """
     target = inspect.unwrap(call)
     function = _function_of(target)
     if function is None:
@@ -31,9 +23,6 @@ def _client_arguments(call: Any) -> list[_ClientArgument]:
 
 
 def _function_of(target: Any) -> Any:
-    """
-    The function whose type hints the arguments of `target` have, or `None` for class-based handlers and non-callables.
-    """
     function = inspect.unwrap(target.func) if isinstance(target, functools.partial) else target
     if inspect.ismethod(function):
         return function.__func__
@@ -57,10 +46,6 @@ def _clients_among(
 
 
 def _hints(function: Any, arguments: Mapping[str, inspect.Parameter]) -> dict[str, Any]:
-    """
-    The type hints of `function`, without those that do not evaluate: a name imported under TYPE_CHECKING, or any
-    other error. aiogram does not read type hints, it passes by name, so it copes with them.
-    """
     try:
         return get_type_hints(function, include_extras=True)
     except Exception:
@@ -73,10 +58,6 @@ def _hints(function: Any, arguments: Mapping[str, inspect.Parameter]) -> dict[st
 
 
 class _Annotation:
-    """
-    One annotation of a function, for get_type_hints() to evaluate alone.
-    """
-
     def __init__(self, function: Any, annotation: str) -> None:
         self.__annotations__ = {"hint": annotation}
         self.__globals__ = getattr(function, "__globals__", {})

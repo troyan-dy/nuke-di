@@ -14,8 +14,6 @@ class Postgres(Client):
 
 
 class Kafka(Client):
-    """A broker that refuses the connection: connect() raises."""
-
     async def connect(self) -> None:
         await asyncio.sleep(0.1)
         raise OSError("broker kafka-1:9092 is unreachable")
@@ -25,8 +23,6 @@ class Kafka(Client):
 
 
 class Search(Client):
-    """A cluster behind a firewall that drops the packets: connect() never returns."""
-
     async def connect(self) -> None:
         await asyncio.sleep(HOUR_SECONDS)
 

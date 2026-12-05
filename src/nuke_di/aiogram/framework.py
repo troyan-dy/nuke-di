@@ -1,8 +1,3 @@
-"""
-What nuke-di knows of aiogram: the messages of a missing client, the names aiogram passes itself, and how it
-reads a signature.
-"""
-
 from importlib import import_module
 from importlib.util import find_spec
 from types import MappingProxyType

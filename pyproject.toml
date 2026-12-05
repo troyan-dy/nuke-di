@@ -130,10 +130,10 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "N", "B", "A", "UP", "ASYNC", "S", "RUF"]
+select = ["E", "W", "F", "I", "N", "B", "A", "UP", "ASYNC", "S", "RUF", "PGH004"]
 # wemake-python-styleguide runs under flake8 (setup.cfg): without this, RUF102 flags its `# noqa: WPS...` codes as
 # invalid and `ruff --fix` removes them
-external = ["WPS", "NC"]
+external = ["WPS"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]

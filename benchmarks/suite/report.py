@@ -1,7 +1,3 @@
-"""
-The record of a run: what was measured where, and the figures as JSON.
-"""
-
 import json
 import platform
 import subprocess
@@ -80,8 +76,5 @@ def write_json(
     env: dict[str, Any],
     measurements: Sequence[Measurement],
 ) -> None:
-    """
-    The figures as JSON into `path`, the `--json` of a run, if one is given.
-    """
     if path is not None:
         path.write_text(results_json(env, measurements))

@@ -10,10 +10,6 @@ def _debug() -> bool:
 
 @dataclass(frozen=True)
 class Settings(Client):
-    """
-    The configuration of the process, read from the environment once, when the container builds it.
-    """
-
     database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", "postgresql://localhost/app"))
     pool_size: int = field(default_factory=lambda: int(os.environ.get("POOL_SIZE", "5")))
     debug: bool = field(default_factory=_debug)

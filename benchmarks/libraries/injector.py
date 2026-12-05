@@ -1,7 +1,3 @@
-"""
-injector: `__init__` decorated with `@inject`, a singleton binding per class; no async lifecycle.
-"""
-
 from collections.abc import Callable
 from functools import partial
 from typing import Final

@@ -1,8 +1,3 @@
-"""
-The Replacements of `mock()` and `override()`: the checks before one is registered, and the end of an `override()`
-block.
-"""
-
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 from nuke_di._container.messages import names, state_error
@@ -20,9 +15,6 @@ def check_mockable(
     client_class: type[Client],
     new: Client | None,
 ) -> Client | None:
-    """
-    Refuse a `mock()` that would not take effect; the Replacement registered for `client_class` already, if any.
-    """
     name = names(container, client_class)[client_class]
     if container.connected:
         raise state_error(f"mock({name})")
@@ -38,10 +30,6 @@ def check_mockable(
 
 
 def check_overridable(container: "Dependencies", client_class: type[Client]) -> str:
-    """
-    Refuse an `override()` block whose exit would drop clients or a Replacement it did not register; the name of
-    `client_class`.
-    """
     name = names(container, client_class)[client_class]
     if container.connected:
         raise state_error(f"override({name})")
@@ -56,7 +44,6 @@ def check_overridable(container: "Dependencies", client_class: type[Client]) -> 
 
 
 def close_override(container: "Dependencies", entry: _Replacement) -> None:
-    """Drop the override entry and flush if idle; a connected container flushes on disconnect."""
     with container._lock:
         container._overrides = [other for other in container._overrides if other is not entry]
         if not container.connected:
@@ -64,10 +51,6 @@ def close_override(container: "Dependencies", entry: _Replacement) -> None:
 
 
 def exit_override(container: "Dependencies", entry: _Replacement, name: str) -> None:
-    """
-    Close the `override()` block of `entry` that ended without an exception, which it does with the container
-    disconnected.
-    """
     close_override(container, entry)
     if container.connected:
         raise RuntimeError(f"override({name}) exited while the container is connected")
@@ -82,9 +65,6 @@ def register_replacement(
 
 
 def autospec(client_class: type[Client]) -> Any:
-    """
-    An instance-level autospec mock of `client_class`, importing `unittest.mock` lazily to avoid startup cost.
-    """
     from unittest.mock import create_autospec
 
     return create_autospec(client_class, instance=True)

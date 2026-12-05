@@ -2,10 +2,6 @@ from nuke_di import Client
 
 
 class Database(Client):
-    """
-    Stands in for a connection pool: the visits of every user live in a dict.
-    """
-
     def __init__(self) -> None:
         self._visits: dict[int, int] = {}
 

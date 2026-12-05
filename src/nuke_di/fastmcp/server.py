@@ -1,8 +1,3 @@
-"""
-setup() of a server: the functions added to it take clients, and the container runs with its lifespan, shared
-with the servers mounted on it.
-"""
-
 import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -24,10 +19,6 @@ _running: ContextVar[Dependencies | None] = ContextVar("nuke_di_fastmcp_running"
 
 @dataclass(eq=False)
 class _Server:
-    """
-    What `setup()` keeps of one server: its container, the clients of its functions, the servers mounted on it.
-    """
-
     name: str
     container: Dependencies
     bindings: list[Binding] = field(default_factory=list)
@@ -38,11 +29,6 @@ _SERVERS: "weakref.WeakKeyDictionary[FastMCP[Any], _Server]" = weakref.WeakKeyDi
 
 
 def setup(server: FastMCP[Any], container: Dependencies = DI) -> None:
-    """
-    Fill client arguments of the tools, resources and prompts added to `server` from now on, and run `container`
-    with the server: connect it when the server's lifespan starts, disconnect it when the lifespan ends. A server
-    mounted on it after `setup()` and set up on the same container shares its clients.
-    """
     if getattr(server._lifespan, "__nuke_di__", False):
         raise TypeError("setup() was already called for this app")
     state = _Server(server.name, container)
@@ -59,7 +45,6 @@ def _registration(
     add: Callable[[Any], Any],
     state: _Server,
 ) -> Callable[[Any], Any]:
-    """Wrap a FastMCP provider registration method to bind function signatures before FastMCP caches them."""
 
     def wrapper(component: Any) -> Any:
         state.bindings.extend(_bind(component, state.container))
@@ -80,7 +65,6 @@ def _mount(
 
 
 def _lifespan(original: Callable[..., Any], state: _Server) -> Callable[..., Any]:
-    """Run `state.container` around `original`, reusing an enclosing parent server's container when mounted."""
 
     @asynccontextmanager
     async def wrapper(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
@@ -102,9 +86,6 @@ def _lifespan(original: Callable[..., Any], state: _Server) -> Callable[..., Any
 
 
 def _bindings(state: _Server) -> list[Binding]:
-    """
-    The clients of a server and of the servers mounted on it, at any depth, that share its container.
-    """
     found = list(state.bindings)
     for child in state.mounted:
         mounted = _SERVERS.get(child)

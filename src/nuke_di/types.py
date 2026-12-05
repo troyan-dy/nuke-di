@@ -6,18 +6,8 @@ from nuke_di.naming import sname
 
 
 class Client:
-    """
-    Base class for dependencies managed by `Dependencies`.
-
-    The container caches one instance per client class and shares it with every consumer.
-    """
-
     @classmethod
     def __get_pydantic_core_schema__(cls, source: Any, handler: Callable[[Any], Any]) -> Any:
-        """
-        Explain a client where pydantic expects a field type, e.g. in a FastAPI route declared without
-        nuke_di.fastapi; pydantic is not imported, and a model that allows arbitrary types keeps working.
-        """
         try:
             return handler(source)
         except Exception as exc:
@@ -25,25 +15,14 @@ class Client:
 
     @classmethod
     def __get_pydantic_json_schema__(cls, schema: Any, handler: Callable[[Any], Any]) -> Any:
-        """
-        Explain a client where pydantic fails to give it a JSON schema, which a model that allows arbitrary
-        types has none of, e.g. in the arguments of an MCP tool declared without nuke_di.mcp; a generator that
-        tolerates such types keeps its own answer.
-        """
         try:
             return handler(schema)
         except Exception as exc:
             raise TypeError(_not_a_pydantic_type(cls)) from exc
 
-    async def connect(self) -> None:
-        """
-        Override this method to run an action after `__init__`.
-        """
+    async def connect(self) -> None: ...
 
-    async def disconnect(self) -> None:
-        """
-        Override this method to run an action before the object is dropped.
-        """
+    async def disconnect(self) -> None: ...
 
 
 def isclient(candidate: Any) -> bool:

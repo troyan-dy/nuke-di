@@ -32,9 +32,6 @@ class NewPublicClient(PublicClient):
 
 
 def awaits(cli: PublicClient, new_cli: NewPublicClient) -> dict[str, list[Any]]:
-    """
-    The awaits of every connect and disconnect mock of the two trees, keyed by the mock's place.
-    """
     return {
         "cli.connect": cli.connect.await_args_list,
         "cli.disconnect": cli.disconnect.await_args_list,
@@ -105,10 +102,6 @@ def chain(
     name: str = "Link",
     bottom: type[Client] | None = None,
 ) -> list[type[Client]]:
-    """
-    `length` clients, each taking the one before it, the first one taking `bottom` if given: a tree `length` clients
-    deep.
-    """
     links: list[type[Client]] = []
     below = bottom
     for number in range(length):
@@ -143,9 +136,6 @@ ResolvePath: TypeAlias = list[type[Client]]
 
 
 def arrows(path: list[type[Client]]) -> str:
-    """
-    The names of the classes on `path`, joined the way an error message shows a resolve path.
-    """
     return " -> ".join(client_class.__name__ for client_class in path)
 
 
@@ -207,15 +197,10 @@ def test_failure_deep_in_a_chain_closes_every_frame(
 
 
 def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
-    """
-    A client's `__init__` that resolves on its own and swallows the failure: the failed tree's frames come off the
-    path, the frames of the outer resolve stay on it, and the outer resolve completes.
-    """
     dep = Dependencies()
     failing = chain(3, name="Bad", bottom=Unbuildable)
 
-    class Leaf(Client):
-        """The one client of the tree that resolves without failing."""
+    class Leaf(Client): ...
 
     class Swallower(Client):
         def __init__(self, leaf: Leaf) -> None:

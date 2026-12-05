@@ -1,14 +1,3 @@
-"""
-Every change that reaches master is a release, so it carries its own version.
-
-    python scripts/version.py check BASE   fail unless the version is above the one on BASE, not released
-                                            yet, and has its section and compare link in CHANGELOG.md
-    python scripts/version.py unreleased   fail when the version is released already; print it otherwise
-    python scripts/version.py notes        print the CHANGELOG.md section of the version
-
-Only the standard library: CI runs it before installing anything.
-"""
-
 import os
 import re
 import subprocess
@@ -18,6 +7,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 _UNREADABLE = "cannot read pyproject.toml on {base}: {reason}"
+USAGE = (
+    "Usage:\n"
+    "    python scripts/version.py check BASE\n"
+    "    python scripts/version.py unreleased\n"
+    "    python scripts/version.py notes\n"
+)
 
 
 def parse(version: str) -> tuple[int, ...]:
@@ -27,18 +22,12 @@ def parse(version: str) -> tuple[int, ...]:
 
 
 def section(changelog: str, version: str) -> str | None:
-    """
-    The body of the `## [version] - date` section, up to the next section or the links.
-    """
     heading = rf"^## \[{re.escape(version)}\] - \d{{4}}-\d{{2}}-\d{{2}}\n"
     match = re.search(rf"{heading}(.*?)(?=^## \[|^\[Unreleased\]: )", changelog, re.MULTILINE | re.DOTALL)
     return match.group(1).strip() if match else None
 
 
 def problems(version: str, base: str, changelog: str, *, tagged: bool) -> list[str]:
-    """
-    What keeps `version` from being released after `base`.
-    """
     found = []
     if parse(version) <= parse(base):
         found.append(f"version {version} is not above {base} on master: bump it, e.g. `uv version --bump minor`")
@@ -87,7 +76,7 @@ def main(argv: list[str]) -> int:  # pragma: no cover
             sys.stdout.write("{}\n".format(section(changelog, version) or ""))
             return 0
         case _:
-            sys.stderr.write(f"{__doc__}\n")
+            sys.stderr.write(USAGE)
             return 2
 
     if errors:

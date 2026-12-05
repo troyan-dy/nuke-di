@@ -10,12 +10,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Add the `NC001` flake8 local plugin (`scripts/no_comments.py`) to forbid non-directive `#` comments across Python files in `make lint` and CI.
+- Add the `NC001` flake8 local plugin (`scripts/no_comments.py`) to forbid non-directive `#` comments and docstrings across Python files in `make lint` and CI.
 
 ### Changed
 
 - Remove `WPS236` from `src/nuke_di/_container/tree.py` by deriving the resumed parent class from `_resolving[-1]` with a 4-tuple frame, and remove redundant `WPS476`, `B008`, and `S102` ignores in tests.
-- Remove non-directive inline `#` comments across `src/`, `tests/`, `examples/`, `benchmarks/`, and `scripts/` by encoding invariants in structure, naming, types, and docstrings.
+- Remove non-directive inline `#` comments and docstrings across `src/`, `tests/`, `examples/`, `benchmarks/`, and `scripts/` by encoding invariants in structure, naming, types, and tests.
 
 ## [3.0.4] - 2026-12-05
 

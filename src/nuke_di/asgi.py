@@ -1,11 +1,3 @@
-"""
-A lifespan for an app whose framework has no dependency injection: Starlette, Quart, aiohttp, or a FastAPI app
-that keeps its signatures. It connects the clients it lists on startup and disconnects them on shutdown, and a
-handler takes one with `get()`. No framework is imported.
-
-See docs/specs/asgi.md and docs/guide/asgi.md.
-"""
-
 from contextlib import AbstractAsyncContextManager
 from typing import TypeVar, cast
 
@@ -29,14 +21,6 @@ _ASGI = Framework(
 
 
 class Lifespan:
-    """
-    The lifespan of an app, `Starlette(lifespan=clients)`, and where its handlers take the clients it lists,
-    `clients.get(UserService)`. `lifespan(container, *clients)` makes one.
-
-    Listed clients resolve on every startup so `override()` before startup takes effect. `get()` returns only
-    listed clients, never transitive dependencies that are not listed directly.
-    """
-
     def __init__(self, container: Dependencies, *clients: type[Client]) -> None:
         if not isinstance(container, Dependencies):
             raise TypeError(
@@ -50,16 +34,9 @@ class Lifespan:
         self._bindings = {each: Binding(each, container, _ASGI) for each in clients}
 
     def __call__(self, app: object = None) -> AbstractAsyncContextManager[None]:
-        """
-        Resolve the clients and connect the container until the block exits; `app` is not used, it is what a
-        framework passes to its lifespan.
-        """
         return running(self._container, list(self._bindings.values()))
 
     def get(self, client_class: type[ClientT]) -> ClientT:
-        """
-        The client of `client_class` that connected on startup, or the Replacement registered for it.
-        """
         binding = self._bindings.get(client_class)
         if binding is None:
             raise RuntimeError(_ASGI.not_started.format(client=sname(client_class)))
@@ -69,8 +46,4 @@ class Lifespan:
 
 
 def lifespan(container: Dependencies, *clients: type[Client]) -> Lifespan:
-    """
-    A lifespan that connects `clients` and every client they depend on for the time the app runs, for a
-    framework that calls `lifespan(app)` and enters the async context manager it returns, as Starlette does.
-    """
     return Lifespan(container, *clients)

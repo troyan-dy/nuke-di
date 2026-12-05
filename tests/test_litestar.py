@@ -71,12 +71,10 @@ class FakeDatabase(Database):
         return "alice"
 
 
-class Billing(Client):
-    """A second client, for handlers that take two."""
+class Billing(Client): ...
 
 
-class Session(Client):
-    """A client shared by arguments of the same type."""
+class Session(Client): ...
 
 
 class Broken(Client):

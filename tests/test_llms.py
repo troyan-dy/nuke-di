@@ -1,8 +1,3 @@
-"""
-What a coding agent reads stays in step with the docs: llms.txt and llms-full.txt are what scripts/llms.py makes of
-the pages, the Agent Skill links to files and headings that exist, and the plugin manifests name the skill.
-"""
-
 import json
 import re
 import sys
@@ -24,9 +19,6 @@ SKILL = ROOT / "skills" / "nuke-di" / "SKILL.md"
 
 @contextmanager
 def importable(directory: Path) -> Iterator[None]:
-    """
-    The modules of `directory` importable for the block, as they are when a script there runs.
-    """
     sys.path.insert(0, str(directory))
     try:
         yield
@@ -61,7 +53,6 @@ def test_every_guide_page_is_in_the_full_text() -> None:
 
 
 def repository_files(text: str) -> list[tuple[str, str]]:
-    """Every link to a file of this repository on GitHub: the path and the anchor."""
     prefixes = f"{re.escape(BLOB_URL)}|{re.escape(RAW_URL)}"
     found = re.findall(rf"(?:{prefixes})([^)#\s>`,]+)(?:#([^)\s>`,]+))?", text)
     return [(path, anchor) for path, anchor in found]

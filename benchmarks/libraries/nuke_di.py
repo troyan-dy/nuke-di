@@ -1,7 +1,3 @@
-"""
-nuke-di: a container that reads the type hints of `__init__` and connects in `connect()`.
-"""
-
 from collections.abc import Callable
 from functools import partial
 from typing import Final

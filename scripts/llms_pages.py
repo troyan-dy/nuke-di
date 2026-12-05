@@ -1,8 +1,3 @@
-"""
-The pages of the documentation as scripts/llms.py reads them: their lines without what only a reader on GitHub
-needs, their links absolute, and the descriptions the README gives the pages of the guide.
-"""
-
 import posixpath
 import re
 from functools import partial
@@ -25,7 +20,6 @@ def page_text(source: str) -> str:
 
 
 def absolute(target: str, source: str) -> str:
-    """A link of `source` as an absolute URL: GitHub resolves a relative one against the file that holds it."""
     if re.match(r"[a-z]+:", target):
         return target
     path, hash_, anchor = target.partition("#")
@@ -42,10 +36,6 @@ def _absolute_link(source: str, match: re.Match[str]) -> str:
 
 
 def without_navigation(source: str, text: str) -> list[str]:
-    """
-    The lines of a page without what only a reader on GitHub needs: the badges of the README and the way back to
-    the README of a guide page.
-    """
     lines = text.splitlines()
     if source != README:
         return [*lines[:2], *lines[4:]]
@@ -56,7 +46,6 @@ def without_navigation(source: str, text: str) -> list[str]:
 
 
 def full_page(source: str) -> str:
-    """A page for llms-full.txt: no navigation, every link outside the code blocks absolute."""
     lines: list[str] = []
     fenced = False
     link = partial(_absolute_link, source)
@@ -74,10 +63,6 @@ def full_page(source: str) -> str:
 
 
 def documentation() -> dict[str, str]:
-    """
-    The description of each guide page in the README "Documentation" list, by page: the text after the link of an
-    entry that links one page, nothing for a page that shares its entry with others.
-    """
     after = page_text(README).partition("## Documentation\n")[2]
     descriptions: dict[str, str] = {}
     for entry in _ENTRY.split(after.partition("\n## ")[0].strip()):
@@ -86,9 +71,6 @@ def documentation() -> dict[str, str]:
 
 
 def _descriptions(entry: str) -> dict[str, str]:
-    """
-    The guide pages an entry of the README "Documentation" list links, each with the text after the link.
-    """
     text = " ".join(line.strip() for line in entry.splitlines())
     linked = _GUIDE_LINK.findall(text)
     match = _DESCRIBED.match(text)

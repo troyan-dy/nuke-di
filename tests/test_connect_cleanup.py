@@ -27,12 +27,10 @@ class Recorded(Client):
         recorder.disconnected.append(type(self).__name__)
 
 
-class Postgres(Recorded):
-    """A recorded client without dependencies."""
+class Postgres(Recorded): ...
 
 
-class Redis(Recorded):
-    """A second recorded client without dependencies."""
+class Redis(Recorded): ...
 
 
 class Broken(Recorded):
@@ -43,8 +41,7 @@ class Broken(Recorded):
         raise RuntimeError("boom")
 
 
-class CompetingFailure(Broken):
-    """An independent failure that can reach the task group before Broken."""
+class CompetingFailure(Broken): ...
 
 
 class Sibling(Recorded):
@@ -66,10 +63,6 @@ class Top(Recorded):
 
 
 class SelfCancelling(Recorded):
-    """
-    Ends its disconnect() in a CancelledError of its own, as a client re-raising the cancellation of a task it awaited.
-    """
-
     def __init__(self, pg: Postgres) -> None:
         self.pg = pg
 
@@ -103,10 +96,6 @@ class CancelsOwnDisconnect(Sibling):
 
 
 class Interrupted(Recorded):
-    """
-    Records that its disconnect() saw the cancellation and got to finish it.
-    """
-
     def __init__(self, pg: Postgres) -> None:
         self.pg = pg
         self.disconnect_started = asyncio.Event()

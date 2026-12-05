@@ -1,8 +1,3 @@
-"""
-The public integration kit: the contract check against an integration written on it, and against integrations
-that break the contract. The integrations of this package run the check in their own test files.
-"""
-
 import inspect
 import sys
 from collections.abc import AsyncIterator, Callable
@@ -18,10 +13,6 @@ from tests.integration_contract.outcomes import Send
 
 
 class Toy:
-    """
-    A framework of one handler with `Depends`-like markers, for an integration written on the kit.
-    """
-
     def __init__(self) -> None:
         self.handler: Callable[..., Any] | None = None
 
@@ -41,9 +32,6 @@ TOY = DependsFramework(
 
 
 async def toy_call(call: Callable[..., Any]) -> Any:
-    """
-    What a framework does with a rewritten signature: fill every `Annotated[..., ToyDepends(...)]`.
-    """
     kwargs = {}
     for name, argument in inspect.signature(call).parameters.items():
         kwargs[name] = await toy_call(toy_marker(argument.annotation).dependency)

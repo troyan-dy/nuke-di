@@ -9,7 +9,6 @@ from service_layout.clients import Broker, Outbox, Settings
 
 
 async def relay(outbox: Outbox, broker: Broker, settings: Settings, stop: asyncio.Event) -> None:
-    """Publish the pending outbox rows to the broker and mark them sent."""
     print("outbox: relaying")
     while not stop.is_set():
         rows = await outbox.pending(limit=100)

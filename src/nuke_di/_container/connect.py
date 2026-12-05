@@ -1,7 +1,3 @@
-"""
-One connect() of a container: every client after its dependencies, a failure rolling back the clients connected.
-"""
-
 import asyncio
 import logging
 import time
@@ -27,19 +23,12 @@ logger = logging.getLogger(CONTAINER_LOGGER)
 
 
 class _ClientStartupError(Exception):
-    """Carry a client's existing startup error through TaskGroup so rollback can finish first."""
-
     def __init__(self, error: BaseException) -> None:
         super().__init__(str(error))
         self.error = error
 
 
 class Connect:
-    """
-    The run of one connect: the clients connect in dependency order, and the first failure disconnects the ones
-    that did.
-    """
-
     def __init__(self, container: "Dependencies") -> None:
         self._container = container
         self._cancellation = LifecycleCancellation()
@@ -49,7 +38,6 @@ class Connect:
         self._names: dict[type, str] = {}
 
     async def run(self) -> None:
-        """Connect all clients or roll back, raising unwrapped client errors outside TaskGroup's handler."""
         clients = self._snapshot()
         self._total = len(clients)
         prior_cancels = self._cancellation.prior_requests
@@ -126,7 +114,6 @@ class Connect:
         self._cancellation.requeue(deferred_cancellation)
 
     def _snapshot(self) -> dict[type[Client], Client]:
-        """Validate state and settings before reserving the lifecycle so invalid settings leave the container idle."""
         container = self._container
         with container._lock:
             if container.connected:
@@ -163,9 +150,6 @@ def _timeout_failure(name: str, duration: float, timeout: float) -> ConnectTimeo
 
 
 def _startup_error(exc: BaseException) -> BaseException | None:
-    """
-    Prefer an existing startup error or interrupt over newly wrapped client failures, then return the first failure.
-    """
     if not isinstance(exc, BaseExceptionGroup):
         return None
     for failure in exc.exceptions:
@@ -182,8 +166,5 @@ def already_connected(call: str) -> RuntimeError:
 
 
 def described(exc: BaseException) -> str:
-    """
-    The type of `exc` and its message, if it has one: `OSError: unreachable`, a bare `CancelledError`.
-    """
     message = str(exc)
     return f"{type(exc).__name__}: {message}" if message else type(exc).__name__

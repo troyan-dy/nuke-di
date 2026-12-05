@@ -1,7 +1,3 @@
-"""
-Type hints as the container's messages write them, and the errors that name one.
-"""
-
 import inspect
 from types import NoneType, UnionType
 from typing import Any, Final, Union, get_args, get_origin
@@ -15,11 +11,6 @@ _UNION_ORIGINS: Final = frozenset((Union, UnionType))
 
 
 def type_name(hint: Any) -> str:
-    """
-    A type hint as written in code: `int`, `list[int]`, `Database | int`, without module prefixes.
-
-    Identity checks handle unhashable hints (such as `resolve({})`) and lists format `Callable` parameter lists.
-    """
     if hint is NoneType:
         return "None"
     if hint is Ellipsis:
@@ -55,7 +46,6 @@ def not_a_client(client_class: Any) -> InvalidSignatureError:
 
 
 def resolve_refused(client_class: Any, state: str | None) -> RuntimeError:
-    """Build a refusal error for `resolve(client_class)` even when `client_class` is not a class."""
     call = f"resolve({type_name(client_class)})"
     if state == "disconnecting":
         return RuntimeError(f"{call}: the container is disconnecting")

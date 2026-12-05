@@ -1,7 +1,3 @@
-"""
-What benchmarks/compare.py knows of a library: how it registers and resolves a tree, and starts and stops it.
-"""
-
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TypeAlias
@@ -16,11 +12,6 @@ Start: TypeAlias = Callable[[type[Client]], Awaitable[Stop]]
 
 @dataclass(frozen=True)
 class Library:
-    """
-    Registering and resolving: `cold(tree)` builds a container and gets the root; `warm(tree)` builds one, gets
-    the root and returns a function that gets it again.
-    """
-
     name: str
     package: str
     cold: Callable[[Tree], object]

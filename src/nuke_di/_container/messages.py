@@ -1,7 +1,3 @@
-"""
-How the container's errors and records name the clients, and the path that led to one.
-"""
-
 import logging
 from typing import TYPE_CHECKING
 
@@ -17,12 +13,6 @@ logger = logging.getLogger(CONTAINER_LOGGER)
 
 
 def names(container: "Dependencies", *more: type) -> dict[type, str]:
-    """
-    The display name of every class the container holds or is resolving, and of `more`.
-
-    Built on demand, for an error or a Replacement: the clients are scanned once per call, which a resolve()
-    of every client cannot afford.
-    """
     return display_names({*container._clients, *container._resolving, *more})
 
 
@@ -34,7 +24,6 @@ def path(container: "Dependencies", *more: type[Client]) -> str:
 
 
 def path_suffix(container: "Dependencies", *more: type[Client]) -> str:
-    """Format the resolution chain suffix when resolving through a consumer or injected callable."""
     if container._injecting is None and not container._resolving:
         return ""
     return f" (resolving {path(container, *more)})"
@@ -61,9 +50,6 @@ def signature_error(
 
 
 def state_error(call: str) -> RuntimeError:
-    """
-    `call` builds the tree, and the container is connected: the message names the call, the state and the way out.
-    """
     return RuntimeError(
         f"{call}: the container is already connected; new clients, inject, mock and override require an idle "
         "container; "
@@ -77,11 +63,6 @@ def init_error(
     client_class: type[Client],
     exc: Exception,
 ) -> InitializeDependencyError:
-    """
-    The error of an `__init__` that raised `exc`, logged with the resolution path ahead of the cause.
-
-    `client_class` already left `_resolving` before `__init__` ran, so it is appended explicitly here.
-    """
     name = names(container, client_class)[client_class]
     suffix = path_suffix(container, client_class)
     where = f"{name}.__init__ raised {type(exc).__name__}{suffix}"

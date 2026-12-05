@@ -49,8 +49,6 @@ def test_inject_allows_untyped_var_arguments() -> None:
 
 
 class Request:
-    """An argument supplied by the application."""
-
     def __init__(self, number: int) -> None:
         self.number = number
 

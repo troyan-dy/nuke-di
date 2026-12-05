@@ -12,10 +12,6 @@ BOOKS = MappingProxyType(
 
 
 class Database(Client):
-    """
-    A stand-in for a database driver: the books of the shop, loaded on connect.
-    """
-
     async def connect(self) -> None:
         self.books = {genre: list(titles) for genre, titles in BOOKS.items()}
         print("database: connected", file=sys.stderr)

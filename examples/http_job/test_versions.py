@@ -11,9 +11,6 @@ from http_job.versions import versions
 
 @asynccontextmanager
 async def connected(pypi: PyPI) -> AsyncIterator[PyPI]:
-    """
-    `pypi` connected for the block, as the container would connect it.
-    """
     await pypi.connect()
     try:
         yield pypi

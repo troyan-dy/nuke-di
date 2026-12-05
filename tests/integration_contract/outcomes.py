@@ -1,7 +1,3 @@
-"""
-What a case of the contract observes: the events of its clients and handlers, and the errors the app raised.
-"""
-
 import inspect
 from collections.abc import Callable
 
@@ -29,10 +25,6 @@ def _failed_start(error: BaseException) -> bool:
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
-    """
-    `exc`, its causes and contexts, and the members of exception groups among them: a framework may wrap the
-    error of a handler or of a startup.
-    """
     found: list[BaseException] = []
     pending = [exc]
     while pending:

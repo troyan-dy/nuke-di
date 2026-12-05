@@ -1,11 +1,3 @@
-"""
-The examples in examples/ keep working: the tests of every example pass, and its programs run with the
-exit code and the key lines of output their README shows. Each program runs in a process of its own, from
-examples/, as its README tells a reader to run it. The examples on NATS run when a server listens on
-localhost:4222, as in CI; the web servers are left to the tests of their examples, since uvicorn is not
-installed.
-"""
-
 import os
 import signal
 import socket
@@ -181,9 +173,6 @@ PROGRAMS = (
 
 
 def in_tmp(env: dict[str, str], tmp_path: Path) -> dict[str, str]:
-    """
-    The variables of a program with {tmp} in their values made the tmp_path of the test.
-    """
     settings = env.items()
     return {name: setting.format(tmp=tmp_path) for name, setting in settings}
 
@@ -203,8 +192,6 @@ def test_program(program: Program, tmp_path: Path) -> None:
 
 
 class Running:
-    """A long-running example: its output is read as it comes, so a test can wait for a line."""
-
     def __init__(
         self,
         module: str,

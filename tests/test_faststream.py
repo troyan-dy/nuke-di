@@ -51,8 +51,7 @@ class FakeDatabase(Database):
         return "alice"
 
 
-class Session(Client):
-    """A client shared by arguments of the same type."""
+class Session(Client): ...
 
 
 class Broken(Client):

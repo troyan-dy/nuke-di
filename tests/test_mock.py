@@ -7,8 +7,7 @@ import pytest
 from nuke_di import DI, Client, Dependencies
 
 
-class InnerDeps(Client):
-    """The singleton `PublicClient` depends on."""
+class InnerDeps(Client): ...
 
 
 class PublicClient(Client):
@@ -39,12 +38,6 @@ async def app_like_fixture() -> AsyncGenerator[Dependencies, None]:
 
 @pytest.fixture
 async def mock_client() -> Any:
-    """
-    Example of a fixture that mocks a dependency.
-
-    This fixture must come first in the test arguments or via @pytest.mark.usefixtures,
-    so that the mock is registered before the dependency tree is resolved.
-    """
     return DI.mock(PublicClient)
 
 
@@ -87,20 +80,16 @@ def test_mock_after_resolve_raises() -> None:
 
 
 class _EqualClasses(type):
-    """A metaclass whose classes all compare equal."""
-
     def __eq__(cls, other: object) -> bool:
         return isinstance(other, _EqualClasses)
 
     __hash__ = type.__hash__
 
 
-class _Resolved(Client, metaclass=_EqualClasses):
-    """A client resolved before the mock."""
+class _Resolved(Client, metaclass=_EqualClasses): ...
 
 
-class _NotResolved(Client, metaclass=_EqualClasses):
-    """A client equal to `_Resolved` by its metaclass, never resolved."""
+class _NotResolved(Client, metaclass=_EqualClasses): ...
 
 
 def test_mock_compares_resolved_classes_by_identity() -> None:

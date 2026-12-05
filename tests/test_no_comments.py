@@ -113,10 +113,40 @@ def test_disallowed_comments(comment: str, line: int, column: int, allow_encodin
     assert not no_comments.is_allowed_comment(comment, line, column, allow_encoding=allow_encoding)
 
 
-def test_strings_and_docstrings_with_hashes_are_allowed() -> None:
-    source = '"""# not a comment in docstring."""\nMARKER = "# not a comment in string"\nVALUE = 1  # noqa: WPS432\n'
+def test_strings_with_hashes_and_ellipsis_bodies_are_allowed() -> None:
+    source = (
+        'MARKER = "# not a comment in string"\nLIMIT = 1  # noqa: WPS432\nclass Empty: ...\ndef noop() -> None: ...\n'
+    )
 
     assert run_plugin(source) == []
+
+
+def test_docstrings_are_forbidden() -> None:
+    source = (
+        '"""module doc"""\n'
+        "class Sample:\n"
+        '    """class doc"""\n'
+        "    limit: int = 1\n"
+        '    """attr doc"""\n'
+        "    def run(self) -> None:\n"
+        '        """method doc"""\n'
+        "async def serve() -> None:\n"
+        '    """async doc"""\n'
+    )
+
+    violations = run_plugin(source)
+    found = positions(violations)
+
+    assert found == [
+        (1, 0),
+        (3, 4),
+        (5, 4),
+        (7, 8),
+        (9, 4),
+    ]
+    for _, _, message in violations:
+        assert message.startswith("NC001 Forbidden docstring:")
+        assert "encode the invariant in structure, naming, types, or tests" in message
 
 
 def test_encoding_cookie_allowed_only_before_code() -> None:
@@ -166,7 +196,7 @@ def test_flake8_reports_nc001_on_directive_with_trailing_prose(tmp_path: Path) -
 def test_flake8_accepts_clean_file_with_directives(tmp_path: Path) -> None:
     target = tmp_path / "clean.py"
     target.write_text(
-        '"""Clean module."""\n\nMARKER = "# hash in string"\nLIMIT = 42  # noqa: WPS432\n',
+        'MARKER = "# hash in string"\nLIMIT = 42  # noqa: WPS432\n',
         encoding="utf-8",
     )
 
@@ -175,17 +205,40 @@ def test_flake8_accepts_clean_file_with_directives(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
-def test_flake8_disable_noqa_catches_bare_noqa_prose_and_file_noqa(tmp_path: Path) -> None:
+def test_flake8_reports_nc001_on_docstring(tmp_path: Path) -> None:
+    target = tmp_path / "doc.py"
+    target.write_text('def greet() -> str:\n    """Return greeting."""\n    return "hi"\n', encoding="utf-8")
+
+    completed = run_flake8(target)
+
+    assert completed.returncode == 1
+    assert "NC001" in completed.stdout
+    assert "2:5" in completed.stdout
+
+
+def run_ruff(target: Path) -> subprocess.CompletedProcess[str]:
+    pytest.importorskip("ruff")
+    return subprocess.run(  # noqa: S603
+        [sys.executable, "-m", "ruff", "check", "--no-cache", str(target)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+
+def test_single_pass_lint_blocks_noqa_bypasses(tmp_path: Path) -> None:
     bare_noqa = tmp_path / "bare.py"
     bare_noqa.write_text("LIMIT = 1  # noqa  # explain why\n", encoding="utf-8")
     file_noqa = tmp_path / "whole.py"
     file_noqa.write_text("# flake8: noqa\n# explain why\nLIMIT = 1\n", encoding="utf-8")
+    nc_noqa = tmp_path / "nc.py"
+    nc_noqa.write_text("# explain why  # noqa: NC001\nLIMIT = 1\n", encoding="utf-8")
 
-    bare_result = run_flake8(bare_noqa, "--select=NC001", "--disable-noqa")
-    file_result = run_flake8(file_noqa, "--select=NC001", "--disable-noqa")
-
-    assert bare_result.returncode == 1 and "NC001" in bare_result.stdout
-    assert file_result.returncode == 1 and "NC001" in file_result.stdout
+    assert run_flake8(bare_noqa).returncode == 1
+    assert "PGH004" in run_ruff(file_noqa).stdout
+    assert "RUF102" in run_ruff(nc_noqa).stdout
 
 
 def test_flake8_reports_e902_on_missing_file(tmp_path: Path) -> None:

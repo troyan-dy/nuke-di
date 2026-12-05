@@ -1,8 +1,3 @@
-"""
-Runnable code blocks from README.md and docs/guide/ executed in isolated subprocesses and checked against their
-documented output and lifecycle outcomes.
-"""
-
 import os
 import re
 import shlex

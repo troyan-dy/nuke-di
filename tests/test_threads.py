@@ -1,7 +1,3 @@
-"""
-The container resolves from several threads at once: one instance per singleton, no false cycles.
-"""
-
 import asyncio
 import sys
 import sysconfig
@@ -20,10 +16,6 @@ SLEEP = 0.01
 
 
 class Slow(Client):
-    """
-    A singleton whose `__init__` takes long enough for other threads to ask for it meanwhile.
-    """
-
     instances = 0
 
     def __init__(self) -> None:
@@ -52,9 +44,6 @@ class ConsumerC(Client):
 
 
 def run_threads(targets: list[Callable[[], Any]]) -> list[Any]:
-    """
-    Run every target in a thread of its own, started together; the outcomes in the order of `targets`.
-    """
     barrier = threading.Barrier(len(targets))
     outcomes: list[Any] = [None for _ in targets]
 
@@ -91,10 +80,6 @@ def test_threads_resolving_one_singleton_share_the_instance() -> None:
 
 
 def test_threads_resolving_different_trees_see_no_false_cycle() -> None:
-    """
-    `Shared` is being resolved by one thread while another asks for it: without the lock the second thread would
-    find it on the path of the first and report a cycle.
-    """
     deps = Dependencies()
 
     targets = [
@@ -132,10 +117,6 @@ def test_threads_injecting_share_the_instance() -> None:
 
 
 def test_client_resolving_on_its_own_reenters_the_lock() -> None:
-    """
-    A client's `__init__` that calls `inject()` or `resolve()` on the same container runs while that container is
-    resolving it, in the same thread: the lock lets it in.
-    """
     deps = Dependencies()
 
     class Reentrant(Client):
@@ -158,9 +139,6 @@ def test_client_resolving_on_its_own_reenters_the_lock() -> None:
 
 
 def test_override_block_does_not_hold_the_lock() -> None:
-    """
-    The user's code runs inside the block, so another thread resolves from the container meanwhile.
-    """
     deps = Dependencies()
     resolved: list[ConsumerA] = []
 
@@ -222,10 +200,6 @@ def test_flush_from_a_thread_is_serialized_with_resolve() -> None:
 
 
 async def test_connect_waits_for_a_resolve_in_flight() -> None:
-    """
-    connect() flips `connected` and takes its snapshot under the lock: a thread inside resolve() finishes first and
-    its clients are connected, instead of being appended after the snapshot and left out.
-    """
     deps = Dependencies()
     started = threading.Event()
 
@@ -246,10 +220,6 @@ async def test_connect_waits_for_a_resolve_in_flight() -> None:
 
 
 def test_resolve_refused_when_connect_flips_the_flag_while_it_waits(monkeypatch: pytest.MonkeyPatch) -> None:
-    """
-    The race itself: resolve() passed its first check, then connect() took the lock and flipped `connected`
-    before resolve() got it. Played deterministically by a lock that flips the flag as it is acquired.
-    """
     deps = Dependencies()
     lock = deps._lock
 

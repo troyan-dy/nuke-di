@@ -1,8 +1,3 @@
-"""
-One panel of the comparison chart of benchmarks/chart.py: the libraries of one figure as bars, sorted from the
-fastest, nuke-di in color and the others in gray.
-"""
-
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, Final
@@ -41,9 +36,6 @@ def plot_panel(
 def _ordered(
     medians: Mapping[str, float | None],
 ) -> tuple[list[str], list[float]]:
-    """
-    The libraries with a figure, the fastest first, and their figures.
-    """
     measured = [library.name for library in LIBRARIES if medians.get(library.name) is not None]
     names = sorted(measured, key=lambda name: medians[name] or 0)
     return names, [medians[name] or 0 for name in names]

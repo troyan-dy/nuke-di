@@ -1,7 +1,3 @@
-"""
-FastAPI: one handler per library, each taking one client through the library's integration.
-"""
-
 import sys
 from typing import Final
 
@@ -19,10 +15,7 @@ from nuke_di.fastapi import setup as nuke_di_setup
 _OK_KEY: Final = "ok"
 
 
-class Database(Client):
-    """
-    The no-op client every handler takes.
-    """
+class Database(Client): ...
 
 
 nuke_di_app = FastAPI()

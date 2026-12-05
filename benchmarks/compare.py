@@ -1,21 +1,3 @@
-"""
-nuke-di against other dependency injection libraries, on the trees of benchmarks/run.py.
-
-    uv run --group compare python benchmarks/compare.py [--size N]... [--repeat K] [--only SCENARIO]... [--json PATH]
-
-Every library gets the same classes, whose `__init__` takes the dependencies by type hint, and does the
-same work: `cold` builds a container, registers the classes and gets the root of the tree, which
-constructs every client, on classes made for every sample, as the cold row of benchmarks/run.py; `warm`
-gets the root again from that container, the singleton; `request` is one FastAPI request to a handler
-that takes a client through the library's integration; `connect` starts and stops clients whose
-`connect()` and `disconnect()` take the time a real connection does, through the async lifecycle of each
-library. The figures of the baseline are in docs/benchmarks.md.
-
-The libraries are the `compare` dependency group: `uv sync --group compare`. Each one is a module of
-benchmarks/libraries/; the scenarios are compare_scenarios.py and compare_async.py, the summary
-compare_summary.py.
-"""
-
 import argparse
 import sys
 from types import MappingProxyType

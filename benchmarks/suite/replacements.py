@@ -1,7 +1,3 @@
-"""
-The `inject` and `overrides` scenarios: a function that takes clients, and a tree with a leaf replaced.
-"""
-
 from collections.abc import Iterator
 from functools import partial
 from typing import Final
@@ -13,16 +9,10 @@ from suite.shapes import mixed
 _CALLS: Final = 100_000
 
 
-class Database(Client):
-    """
-    A no-op client of the injected function.
-    """
+class Database(Client): ...
 
 
-class Cache(Client):
-    """
-    The other no-op client of the injected function.
-    """
+class Cache(Client): ...
 
 
 def handler(db: Database, cache: Cache) -> tuple[Database, Cache]:

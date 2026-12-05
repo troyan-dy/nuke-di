@@ -19,9 +19,6 @@ class FakeDatabase(Database):
 
 @asynccontextmanager
 async def started(bot: Bot) -> AsyncIterator[None]:
-    """
-    The dispatcher started for `bot` as start_polling() starts it, and shut down after the block.
-    """
     await dp.emit_startup(bot=bot)
     try:
         yield

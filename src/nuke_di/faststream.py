@@ -1,9 +1,3 @@
-"""
-FastStream integration: subscriber handlers and their dependencies take clients by type hint.
-
-See docs/specs/faststream.md and docs/adr/0003-fastapi-signature-rewrite.md.
-"""
-
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -35,22 +29,12 @@ _FASTSTREAM = DependsFramework(
 
 
 def setup(app: FastStream | AsgiFastStream, container: Dependencies = DI) -> None:
-    """
-    Fill client arguments of the subscribers of `app`'s brokers, and run `container` with the app: connect
-    it before the brokers start, disconnect it after they stop.
-    """
     app.lifespan_context = wrap_lifespan(app.lifespan_context, container, lambda: _app_bindings(app, container))
     for broker in app.brokers:
         _rewrite_on_build(broker, container)
 
 
 class _Rewrite:
-    """
-    Rewrites a subscriber's function whenever FastStream builds the subscriber, i.e. on every broker start:
-    a broker started without the app then raises "not connected" instead of reading the client from the
-    message. One per broker: a function is bound once, whatever the container.
-    """
-
     def __init__(self, container: Dependencies) -> None:
         self.container = container
 
@@ -60,7 +44,6 @@ class _Rewrite:
 
 
 def _rewrite_on_build(broker: Any, container: Dependencies) -> None:
-    """Attach one `_Rewrite` decorator per broker, updating its target container on repeated setup calls."""
     config = broker.config.fd_config
     rewrite = next((decorator for decorator in config.call_decorators if isinstance(decorator, _Rewrite)), None)
     if rewrite is None:
@@ -70,9 +53,6 @@ def _rewrite_on_build(broker: Any, container: Dependencies) -> None:
 
 
 def _app_bindings(app: FastStream | AsgiFastStream, container: Dependencies) -> list[Binding]:
-    """
-    The clients of every subscriber the brokers of `app` serve, routers included, each once.
-    """
     subscribers = (subscriber for broker in app.brokers for subscriber in broker.subscribers)
     return unique(binding for subscriber in subscribers for binding in _subscriber_bindings(subscriber, container))
 
@@ -88,8 +68,5 @@ def _subscriber_bindings(subscriber: Any, container: Dependencies) -> Iterator[B
 
 
 def _declared(handler: Any) -> Callable[..., Any]:
-    """
-    The function a subscriber was declared with (`_declared_call` on FastStream 0.7+, `_original_call` on 0.6).
-    """
     declared_call = getattr(handler, "_declared_call", None)
     return handler._original_call if declared_call is None else declared_call  # type: ignore[no-any-return]

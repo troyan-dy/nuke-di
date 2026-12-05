@@ -1,8 +1,3 @@
-"""
-The trees of benchmarks/compare.py: the shapes of benchmarks/run.py decorated for every library, and the product
-page, a tree of slow connections as wide as a real service's.
-"""
-
 import sys
 from collections.abc import Iterator, Mapping
 from types import MappingProxyType
@@ -19,11 +14,6 @@ PRODUCT_PAGE: Final = "product page: 21 clients, connect() of 10\u2013300 ms"
 
 
 class Node(NamedTuple):
-    """
-    A client of the product page: how long its connect() and disconnect() take, and the clients its `__init__`
-    takes.
-    """
-
     connect: float
     disconnect: float
     dependencies: tuple[str, ...] = ()
@@ -58,10 +48,6 @@ PRODUCT_PAGE_TREE: Final[Mapping[str, Node]] = MappingProxyType(
 
 
 def product_page() -> type[Client]:
-    """
-    The classes of `PRODUCT_PAGE_TREE`, each a client whose `__init__` takes its dependencies by type hint;
-    the root, ProductPageApi.
-    """
     made: dict[str, type[Client]] = {}
     for name, node in PRODUCT_PAGE_TREE.items():
         dependencies = [made[dependency] for dependency in node.dependencies]
@@ -77,9 +63,6 @@ def allow_recursion(size: int) -> None:
 
 
 def trees(sizes: list[int]) -> Iterator[tuple[str, int, Tree]]:
-    """
-    One tree per shape and size, decorated for every library, for the scenarios that reuse its classes.
-    """
     for shape, build in SHAPES.items():
         for size in sizes:
             tree = build(size)

@@ -1,7 +1,3 @@
-"""
-One disconnect() of a container, or the rollback of a connect() that failed: every client after its consumers.
-"""
-
 import asyncio
 import logging
 import time
@@ -30,10 +26,6 @@ async def disconnect_all(container: "Dependencies") -> None:
 
 
 class Disconnect:
-    """
-    The run of one disconnect: the clients disconnect in the reverse of the connect order, under one deadline.
-    """
-
     def __init__(self, container: "Dependencies", to_disconnect: dict[ClientClass, Client] | None = None) -> None:
         self._container = container
         self._cancellation = LifecycleCancellation()
@@ -47,11 +39,6 @@ class Disconnect:
         self._names: dict[type, str] = {}
 
     async def run(self) -> None:
-        """
-        Disconnect each client once its consumers have finished, logging and absorbing client failures.
-
-        Only cancellation of `disconnect()` itself aborts the teardown early.
-        """
         clients = self._snapshot()
         self._total = len(clients)
         self._deadline = asyncio.get_running_loop().time() + self._budget
@@ -146,7 +133,6 @@ class Disconnect:
             )
 
     def _end(self) -> None:
-        """Report clients skipped after the deadline and reset the container even if cancelled."""
         if self._skipped:
             logger.error(
                 "Skipped disconnecting %s after DISCONNECT_DEADLINE_SECONDS (%gs): %s",
@@ -161,7 +147,6 @@ class Disconnect:
 def consumers_of(
     dependencies: dict[ClientClass, list[ClientClass]],
 ) -> dict[ClientClass, list[ClientClass]]:
-    """Reverse the selected dependency edges to disconnect consumers first."""
     consumers: dict[ClientClass, list[ClientClass]] = {key: [] for key in dependencies}
     for consumer, keys in dependencies.items():
         for dependency in keys:

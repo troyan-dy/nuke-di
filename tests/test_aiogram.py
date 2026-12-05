@@ -64,8 +64,7 @@ class FakeDatabase(Database):
         return "alice"
 
 
-class Billing(Client):
-    """A second client, for handlers that take two."""
+class Billing(Client): ...
 
 
 class Broken(Client):
@@ -74,10 +73,6 @@ class Broken(Client):
 
 
 class Offline(BaseSession):
-    """
-    A Bot API that is never reached: no request of these tests leaves the process.
-    """
-
     async def make_request(self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:  # noqa: ASYNC109
         raise AssertionError(f"{type(method).__name__} would reach Telegram")
 
@@ -323,8 +318,6 @@ async def test_hints_set_by_hand_with_a_forward_reference() -> None:
 
 @dataclasses.dataclass
 class Reply:
-    """A callable handler that cannot be a dictionary key: a dataclass with `eq` has no `__hash__`."""
-
     prefix: str
 
     def __call__(self, message: Message, billing: Billing) -> str:
@@ -477,10 +470,6 @@ async def test_failed_connect_fails_startup_and_forgets_clients() -> None:
 
 
 class FakeTelegram(Offline):
-    """
-    The Bot API of a test: getUpdates returns `updates` once, then stops the polling; sendMessage is recorded.
-    """
-
     def __init__(self, dp: Dispatcher, updates: list[Update]) -> None:
         super().__init__()
         self.dp = dp

@@ -12,10 +12,6 @@ DEFAULT_PATH = Path(tempfile.gettempdir()) / "nuke-di-plain-script.sqlite3"
 
 
 class Sqlite(Client):
-    """
-    One connection to a SQLite file: opened in connect(), closed in disconnect().
-    """
-
     def __init__(self) -> None:
         self.path = Path(os.environ.get("SQLITE_PATH", DEFAULT_PATH))
         self._conn: sqlite3.Connection | None = None

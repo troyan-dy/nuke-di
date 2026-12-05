@@ -8,7 +8,6 @@ from testing.workers.signups import signups
 
 
 async def test_job_directly() -> None:
-    """Import an entrypoint as a plain coroutine and call it with explicit arguments."""
     db, mailer = AsyncMock(), AsyncMock()
     db.unconfirmed.return_value = ["bob@example.com"]
 
@@ -19,7 +18,6 @@ async def test_job_directly() -> None:
 
 
 async def test_job_through_container(di: Dependencies) -> None:
-    """Wire the clients as in production, with test replacements."""
     db = di.mock(Database)
     db.unconfirmed.return_value = ["bob@example.com", "carol@example.com"]
     mailer = di.mock(Mailer)

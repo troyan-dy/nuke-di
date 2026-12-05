@@ -10,8 +10,7 @@ class Database(Client):
         return "real"
 
 
-class Clock(Client):
-    """A client with nothing to connect, the second argument of Users."""
+class Clock(Client): ...
 
 
 class Users(Client):

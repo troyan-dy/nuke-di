@@ -1,7 +1,3 @@
-"""
-dishka: a provider of the classes, a container that builds them lazily, and an async one with a lifecycle.
-"""
-
 from collections.abc import Callable
 from functools import partial
 from typing import Any, Final

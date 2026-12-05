@@ -1,7 +1,3 @@
-"""
-The benchmark suite of benchmarks/ keeps running: CI runs it the same way, as a smoke test.
-"""
-
 import asyncio
 import json
 import os
@@ -43,10 +39,6 @@ Lifecycle = Callable[[type[Client]], Callable[..., Any]]
 
 @dataclass(frozen=True)
 class Ran:
-    """
-    A successful benchmark script run: the lines of its stdout and the JSON it wrote.
-    """
-
     lines: list[str]
     report: dict[str, Any]
 
@@ -59,9 +51,6 @@ class Ran:
         return [line for line in self.lines if line.startswith(prefix)]
 
     def where(self, **wanted: object) -> list[dict[str, Any]]:
-        """
-        The rows of the JSON with the values of `wanted`.
-        """
         return [row for row in self.rows if wanted.items() <= row.items()]
 
     @property
@@ -82,9 +71,6 @@ def run(*args: str, script: Path = RUN) -> subprocess.CompletedProcess[str]:
 
 
 def ran(out: Path, *args: str, script: Path = RUN) -> Ran:
-    """
-    `run(*args, "--json", out)`, and what it printed and wrote; a failed run fails with its stderr.
-    """
     process = run(*args, "--json", str(out), script=script)
     assert process.returncode == 0, process.stderr
     return Ran(process.stdout.splitlines(), json.loads(out.read_text()))
@@ -92,9 +78,6 @@ def ran(out: Path, *args: str, script: Path = RUN) -> Ran:
 
 @pytest.fixture
 def lifecycle(monkeypatch: pytest.MonkeyPatch) -> Lifecycle:
-    """
-    lifecycle() of benchmarks/libraries/lifecycle.py, imported as the scripts there import each other.
-    """
     monkeypatch.syspath_prepend(str(BENCHMARKS))
     return import_module("libraries.lifecycle").lifecycle  # type: ignore[no-any-return]
 
@@ -231,9 +214,6 @@ def test_every_library_reads_string_annotations(compare_run: Ran) -> None:
 
 
 def product_page(slow: Ran, scenario: str) -> dict[str, Any]:
-    """
-    The row of every library in `scenario` on the product page.
-    """
     rows = [row for row in slow.rows if row["shape"] == PRODUCT_PAGE]
     return {row["library"]: row for row in rows if row["scenario"] == scenario}
 
@@ -279,9 +259,6 @@ def test_gathers_the_features_by_hand(compare_run: Ran) -> None:
 
 @asynccontextmanager
 async def closing(close: Callable[[], Awaitable[None]]) -> AsyncIterator[None]:
-    """
-    `await close()` after the block.
-    """
     try:
         yield
     finally:
@@ -290,9 +267,6 @@ async def closing(close: Callable[[], Awaitable[None]]) -> AsyncIterator[None]:
 
 @asynccontextmanager
 async def lazily(container: Any, client_class: type[Client]) -> AsyncIterator[Get]:
-    """
-    The `get()` of `client_class` from the async `container`, closed after the block.
-    """
     async with closing(container.close):
         yield lambda: container.get(client_class)
 
@@ -309,10 +283,6 @@ def wireup_container(wireup: ModuleType, factory: Callable[..., Any]) -> Any:
 
 
 async def other_containers(stack: AsyncExitStack, lifecycle: Lifecycle, client_class: type[Client]) -> list[Get]:
-    """
-    The first `get()` of `client_class` from dishka, wireup and dependency-injector, each with a lifecycle of its
-    own, closed with `stack`.
-    """
     dishka = pytest.importorskip("dishka")
     wireup = pytest.importorskip("wireup")
     containers = pytest.importorskip("dependency_injector.containers")

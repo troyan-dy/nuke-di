@@ -1,7 +1,3 @@
-"""
-The clients the cases of the contract take; they record what they do in the events of the running case.
-"""
-
 from nuke_di.types import Client
 from tests.integration_contract.outcomes import _events
 

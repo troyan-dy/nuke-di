@@ -1,7 +1,3 @@
-"""
-The MCP SDK integration: the tools of an `MCPServer` take clients by type hint, through the SDK's `Resolve`.
-"""
-
 import functools
 import sys
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -66,7 +62,6 @@ def make_server(container: Dependencies, **kwargs: Any) -> MCPServer:
 
 
 async def call(server: MCPServer, name: str, arguments: dict[str, Any] | None = None) -> Any:
-    """Call a tool through an in-memory client, which runs the server's lifespan."""
     async with MCPClient(server) as client:
         tool_result = await client.call_tool(name, arguments or {})
     assert not tool_result.is_error, tool_result.content
@@ -74,7 +69,6 @@ async def call(server: MCPServer, name: str, arguments: dict[str, Any] | None = 
 
 
 async def count_books(genre: str, catalog: Catalog) -> int:
-    """How many books of a genre the shop has."""
     return catalog.count(genre)
 
 

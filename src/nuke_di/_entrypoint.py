@@ -11,7 +11,6 @@ FuncT = TypeVar("FuncT", bound=_AsyncFunction)
 
 
 def entrypoint(func: FuncT, /) -> FuncT:
-    """Run an async function with its clients when its module is executed directly."""
     if not inspect.iscoroutinefunction(func):
         raise TypeError(f'Entrypoint "{func.__qualname__}" must be declared with "async def"')
     if func.__module__ == "__main__":

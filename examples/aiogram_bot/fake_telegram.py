@@ -10,9 +10,6 @@ from aiogram.types import Chat, Message, Update, User
 
 
 def message(text: str, user_id: int = 7, first_name: str = "Ada", update_id: int = 1) -> Update:
-    """
-    An update with a message from a user in a private chat, as Telegram sends it.
-    """
     user = {"id": user_id, "is_bot": False, "first_name": first_name}
     chat = {"id": user_id, "type": "private"}
     return Update.model_validate(
@@ -24,11 +21,6 @@ def message(text: str, user_id: int = 7, first_name: str = "Ada", update_id: int
 
 
 class FakeTelegram(BaseSession):
-    """
-    The Bot API in the process: getUpdates hands out `updates` and, once they are all handled, stops the
-    polling of `dp`; sendMessage prints the message and keeps it in `sent`. No token, no network.
-    """
-
     def __init__(self, dp: Dispatcher, updates: list[Update]) -> None:
         super().__init__()
         self.dp = dp

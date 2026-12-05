@@ -1,7 +1,3 @@
-"""
-Resolution with the container's lock held: of one client class, and of the clients of an injected function.
-"""
-
 import logging
 from collections.abc import Callable
 from functools import partial
@@ -24,12 +20,6 @@ ReturnT = TypeVar("ReturnT")
 
 
 def resolve_locked(container: "Dependencies", client_class: type[ClientT]) -> ClientT:
-    """
-    Build `client_class` with the lock held for the whole tree.
-
-    Rechecks the cache after acquiring the lock and unwinds only frames opened by this call so reentrant
-    resolution from an `__init__` preserves outer frames.
-    """
     entry = container._clients.get(client_class)
     if entry is not None and container._state != "disconnecting":
         return cast(ClientT, entry.client)
@@ -47,9 +37,6 @@ def resolve_locked(container: "Dependencies", client_class: type[ClientT]) -> Cl
 
 
 def inject_function(container: "Dependencies", func: Callable[..., ReturnT]) -> Callable[..., ReturnT]:
-    """
-    `func` with the clients of its signature bound, resolved with the lock held.
-    """
     if container.connected:
         raise state_error(f"inject({sname(func)})")
     name = sname(func)
@@ -67,7 +54,6 @@ def _resolve_arguments(
     func: Callable[..., Any],
     arguments: dict[str, type[Client]],
 ) -> dict[str, Client]:
-    """Resolve client arguments for `func`, saving and restoring any outer `_injecting` root."""
     outer = container._injecting
     container._injecting = func
     signature: dict[str, Client] = {}

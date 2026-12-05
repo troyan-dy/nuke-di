@@ -15,10 +15,6 @@ class Order(BaseModel):
 
 
 class Nats(Client):
-    """
-    A NATS connection: the servers are read in __init__, the connection is made in connect().
-    """
-
     def __init__(self) -> None:
         self.servers = os.environ.get("NATS_URL", "nats://localhost:4222")
         self._connection: NatsConnection | None = None
@@ -46,10 +42,6 @@ class Nats(Client):
 
 
 class Orders(Client):
-    """
-    Where a handled order goes; a stand-in for a database.
-    """
-
     def __init__(self) -> None:
         self.saved: list[Order] = []
 

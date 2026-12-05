@@ -18,8 +18,6 @@ class Payments(Client):
 
 @dataclass(frozen=True)
 class Checkout(Client):
-    """The fields are the dependencies: no __init__ that only copies its arguments to self."""
-
     pg: Postgres
     cache: Redis
     payments: Payments

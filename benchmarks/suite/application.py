@@ -1,7 +1,3 @@
-"""
-The services of the application of suite/infrastructure.py, up to its root, Api.
-"""
-
 from typing import Final
 
 from suite.infrastructure import Kafka, Postgres, Redis, Sleeper

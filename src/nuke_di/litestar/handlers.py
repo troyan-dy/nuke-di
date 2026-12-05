@@ -1,8 +1,3 @@
-"""
-The client arguments of the handlers an app is created with and of their dependencies, found by name and
-annotated as dependencies for Litestar.
-"""
-
 import inspect
 from typing import Annotated, Any, get_type_hints
 
@@ -16,10 +11,6 @@ from nuke_di.types import Client
 
 
 def _markers() -> tuple[Any, ...]:
-    """
-    What a client argument is annotated with for Litestar: an explicit dependency, provided by name, whose
-    value is not validated against the type, so that any Replacement passes.
-    """
     try:
         return _current_markers()
     except ImportError:  # pragma: no cover
@@ -39,11 +30,6 @@ _MARKERS = _markers()
 
 
 class _Clients:
-    """
-    The client arguments of an app's handlers and of every dependency they declare, by name: Litestar
-    provides dependencies by name, and builds a dependency once for all the handlers below its layer.
-    """
-
     def __init__(self, app_dependencies: dict[str, Any]) -> None:
         self.app_dependencies = app_dependencies
         self.found: dict[str, type[Client]] = {}
@@ -62,17 +48,10 @@ class _Clients:
             self._visit(call, provided)
 
     def _provided(self, handler: HTTPRouteHandler | WebsocketRouteHandler) -> dict[str, Any]:
-        """
-        The dependencies the handler sees, from the app down to the handler; a name among them is not ours.
-        """
         layers = [self.app_dependencies, *(layer.dependencies or {} for layer in handler.ownership_layers)]
         return {name: provider for dependencies in layers for name, provider in dependencies.items()}
 
     def _visit(self, call: Any, provided: dict[str, Any]) -> None:
-        """
-        Record client arguments of `call` and mark them as explicit Litestar dependencies so Litestar does not
-        parse them from query parameters or emit implicit-dependency warnings.
-        """
         function = _function_of(call)
         if function is None:
             return
@@ -124,10 +103,6 @@ class _Clients:
 
 
 def _function_of(call: Any) -> Any:
-    """
-    The function whose annotations Litestar reads for `call`, or `None` for a callable object, which has no
-    annotations to replace in place.
-    """
     if inspect.isclass(call):
         function = call.__init__
     elif inspect.ismethod(call):

@@ -7,7 +7,6 @@ PRODUCTS = ("book", "lamp", "mug")
 
 @entrypoint
 async def publish(nats: Nats, count: int = 3) -> None:
-    """Publish test orders to nats_worker.orders."""
     for number in range(1, count + 1):
         product = PRODUCTS[(number - 1) % len(PRODUCTS)]
         order = Order(id=number, product=product, quantity=number)

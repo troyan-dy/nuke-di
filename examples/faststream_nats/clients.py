@@ -4,10 +4,6 @@ from nuke_di import Client
 
 
 class Database(Client):
-    """
-    Stands in for a connection pool: the customers live in a dict.
-    """
-
     def __init__(self) -> None:
         self._customers: dict[int, str] = {}
 
@@ -23,10 +19,6 @@ class Database(Client):
 
 
 class Ledger(Client):
-    """
-    Totals per customer, kept for the life of the process.
-    """
-
     def __init__(self) -> None:
         self._totals: dict[str, Decimal] = {}
 

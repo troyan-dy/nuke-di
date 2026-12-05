@@ -1,7 +1,3 @@
-"""
-Every container error names the call, the state and the fix; a client is named unambiguously.
-"""
-
 import logging
 import re
 from typing import Any
@@ -19,8 +15,7 @@ from nuke_di import (
 )
 
 
-class Database(Client):
-    """A client with nothing to connect."""
+class Database(Client): ...
 
 
 class Users(Client):
@@ -28,10 +23,7 @@ class Users(Client):
         self.db = db
 
 
-class Settings:
-    """
-    Not a client.
-    """
+class Settings: ...
 
 
 class Reports(Client):
@@ -45,14 +37,10 @@ class Strict(Client):
 
 
 class Outer:
-    class Inner(Client):
-        """A client nested in a plain class."""
+    class Inner(Client): ...
 
 
 def other_module_client(name: str, module: str = "app.billing") -> type[Client]:
-    """
-    A client class with the name of another one, as a wrapper per package would be.
-    """
     client_class = type(name, (Client,), {})
     client_class.__module__ = module
     client_class.__qualname__ = name
@@ -60,9 +48,6 @@ def other_module_client(name: str, module: str = "app.billing") -> type[Client]:
 
 
 async def connected(client_class: type[Client]) -> Dependencies:
-    """
-    A container that resolved `client_class` and connected.
-    """
     deps = Dependencies()
     deps.resolve(client_class)
     await deps.connect()
@@ -72,8 +57,7 @@ async def connected(client_class: type[Client]) -> Dependencies:
 async def test_resolve_inject_mock_override_name_the_call_and_the_state() -> None:
     deps = await connected(Users)
 
-    class Absent(Client):
-        """A client that has not been resolved."""
+    class Absent(Client): ...
 
     def handler(users: Users) -> None: ...
 
@@ -279,8 +263,7 @@ async def test_a_nested_class_keeps_its_outer_class(caplog: pytest.LogCaptureFix
 
 
 async def test_a_class_local_to_a_function_drops_the_function(caplog: pytest.LogCaptureFixture) -> None:
-    class Local(Client):
-        """A client local to the test function."""
+    class Local(Client): ...
 
     deps = Dependencies()
     deps.resolve(Local)
@@ -293,14 +276,12 @@ async def test_a_class_local_to_a_function_drops_the_function(caplog: pytest.Log
 
 async def test_two_local_classes_with_one_name_are_told_apart_in_full(caplog: pytest.LogCaptureFixture) -> None:
     def first() -> type[Client]:
-        class Local(Client):
-            """A client local to a function, with the name of the other one."""
+        class Local(Client): ...
 
         return Local
 
     def second() -> type[Client]:
-        class Local(Client):
-            """A client local to a function, with the name of the other one."""
+        class Local(Client): ...
 
         return Local
 

@@ -1,8 +1,3 @@
-"""
-The command line of benchmarks/run.py and benchmarks/compare.py: the options they share and the run of the
-scenarios they pick.
-"""
-
 import argparse
 import sys
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -39,9 +34,6 @@ def read_options(
     parser: argparse.ArgumentParser,
     argv: list[str] | None,
 ) -> tuple[argparse.Namespace, list[int]]:
-    """
-    The options of `argv` and the sizes, sorted and each once; an error exits as argparse does.
-    """
     args = parser.parse_args(argv)
     sizes: list[int] = sorted(set(args.size or SIZES))
     if args.repeat < 1 or any(size < 2 for size in sizes):
@@ -55,9 +47,6 @@ def run_scenarios(
     sizes: list[int],
     repeat: int,
 ) -> list[Measurement]:
-    """
-    The figures of the scenarios named in `only`, every one without it, the name of each on stderr as it starts.
-    """
     measurements: list[Measurement] = []
     for name in only or scenarios:
         sys.stderr.write(f"{name}...\n")

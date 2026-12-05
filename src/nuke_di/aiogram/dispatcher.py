@@ -1,7 +1,3 @@
-"""
-setup() of a dispatcher: its handlers take clients, and the container runs with its startup and shutdown.
-"""
-
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -14,10 +10,6 @@ from nuke_di.core import DI, Dependencies
 
 
 def setup(dp: Dispatcher, container: Dependencies = DI) -> None:
-    """
-    Fill the client arguments of the handlers of `dp` and of every router included into it, and run `container`
-    with `dp`: connect it before the startup handlers, disconnect it after the shutdown handlers.
-    """
     if not isinstance(dp, Dispatcher):
         raise TypeError(f"setup() takes the Dispatcher, not {dp!r}: the routers included into it are covered")
     if isinstance(getattr(dp.emit_startup, "__self__", None), _Lifecycle):
@@ -33,12 +25,6 @@ def setup(dp: Dispatcher, container: Dependencies = DI) -> None:
 
 
 class _Lifecycle:
-    """
-    The whole startup and shutdown of a dispatcher, not a handler of `dp.startup`: aiogram calls the startup
-    handlers of the routers after those of the dispatcher, and their shutdown handlers after the dispatcher's too,
-    and leaves the shutdown out when a startup handler fails.
-    """
-
     def __init__(self, dp: Dispatcher, container: Dependencies, clients: _Clients) -> None:
         self.dp = dp
         self.container = container
