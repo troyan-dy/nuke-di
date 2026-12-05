@@ -11,7 +11,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Enforce Ruff `S101` in `src/` and `scripts/` by narrowing the ignore to tests, examples, and benchmarks.
-- Remove `# noqa: B004` in `nuke_di.mcp` and `nuke_di.fastmcp.signatures` using `inspect.getattr_static`.
+- Remove `# noqa: B004` in `nuke_di.mcp` and `nuke_di.fastmcp.signatures` using `type(call).__call__`.
 - Remove `# noqa: WPS327` in `nuke_di._container.tree.resolve_tree` without changing cold-resolution performance.
 - Remove `# noqa: RUF012`, `# noqa: B018`, and `# noqa: RUF001` ignores across tests, examples, and benchmarks.
 

@@ -210,6 +210,13 @@ def test_partial_callable_object_and_class_with_clients_are_refused() -> None:
         def __call__(self, genre: str, catalog: Catalog) -> int:
             return catalog.count(genre)
 
+    class DispatchedCounter:
+        __name__ = "dispatched"
+
+        @functools.singledispatchmethod
+        def __call__(self, genre: str, catalog: Catalog) -> int:
+            return catalog.count(genre)
+
     class Reader:
         def __init__(self, db: Database) -> None:
             self.db = db
@@ -223,6 +230,9 @@ def test_partial_callable_object_and_class_with_clients_are_refused() -> None:
         server.add_tool(functools.partial(count, "fantasy"))
     with pytest.raises(TypeError, match=r'Argument "catalog" of the callable object .*Counter is Catalog'):
         server.add_tool(Counter())
+    dispatched: Any = DispatchedCounter()
+    with pytest.raises(TypeError, match=r'Argument "catalog" of the callable object .*DispatchedCounter is Catalog'):
+        server.add_tool(dispatched)
     with pytest.raises(TypeError, match=r'Argument "db" of the class .*Reader is Database: .* declare a function'):
         server.tool(read)
 

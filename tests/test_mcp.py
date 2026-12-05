@@ -193,6 +193,31 @@ async def test_callable_object_takes_clients() -> None:
     assert "Annotated" not in str(Counter.__call__.__annotations__)
 
 
+async def test_callable_object_with_descriptor_call_takes_clients() -> None:
+    def count(genre: str, catalog: Catalog) -> int:
+        return catalog.count(genre)
+
+    class Descriptor:
+        def __get__(self, instance: object, owner: object = None) -> Any:
+            return count
+
+    class DescribedCounter:
+        __name__ = "count"
+        __call__ = Descriptor()
+
+    counter: Any = DescribedCounter()
+    server = make_server(Dependencies())
+    server.add_tool(counter, name="count")
+
+    async with MCPClient(server) as client:
+        tool = single((await client.list_tools()).tools)
+        tool_result = await client.call_tool("count", {"genre": "fantasy"})
+
+    assert list(tool.input_schema["properties"]) == ["genre"]
+    assert tool_result.structured_content == {"result": 2}
+    assert "Annotated" not in str(count.__annotations__)
+
+
 async def test_callable_object_is_left_to_the_sdk() -> None:
     class Hello:
         __name__ = "hello"

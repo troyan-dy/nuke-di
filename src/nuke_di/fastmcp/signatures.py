@@ -164,5 +164,5 @@ def _shape(call: Any) -> tuple[Any, str]:
         return call.func, f"a functools.partial of {sname(call.func)}"
     if inspect.isclass(call):
         return call.__init__, f"the class {sname(call)}"
-    method = inspect.getattr_static(type(call), "__call__", None)
+    method = type(call).__call__ if callable(call) else None
     return method, f"the callable object {sname(type(call))}"
