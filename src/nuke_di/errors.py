@@ -1,13 +1,18 @@
-class InvalidSignatureError(TypeError): ...
+class InvalidSignatureError(TypeError):
+    __slots__ = ()
 
 
-class CircularDependencyError(InvalidSignatureError): ...
+class CircularDependencyError(InvalidSignatureError):
+    __slots__ = ()
 
 
-class ConnectError(Exception): ...
+class ConnectError(Exception):
+    __slots__ = ()
 
 
-class ConnectTimeoutError(ConnectError): ...
+class ConnectTimeoutError(ConnectError):
+    __slots__ = ()
 
 
-class InitializeDependencyError(Exception): ...
+class InitializeDependencyError(Exception):
+    __slots__ = ()
