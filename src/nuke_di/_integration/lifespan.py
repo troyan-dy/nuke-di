@@ -1,11 +1,13 @@
 import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Final
 
 from nuke_di._integration.binding import Binding
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
+
+_MARK_ATTR: Final = "__nuke_di__"
 
 
 @asynccontextmanager
@@ -23,7 +25,7 @@ def wrap_lifespan(
     container: Dependencies,
     bindings: Callable[[], list[Binding]],
 ) -> Callable[..., Any]:
-    if getattr(original, "__nuke_di__", False):
+    if getattr(original, _MARK_ATTR, False):
         raise TypeError("setup() was already called for this app")
 
     @asynccontextmanager
@@ -31,7 +33,7 @@ def wrap_lifespan(
         async with running(container, bindings()), original(*args, **kwargs) as state:
             yield state
 
-    wrapper.__nuke_di__ = True  # type: ignore[attr-defined]
+    setattr(wrapper, _MARK_ATTR, True)
     return wrapper
 
 

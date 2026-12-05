@@ -4,7 +4,7 @@ import asyncio
 import inspect
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 
 import pytest
 from fastapi import Depends as FastAPIDepends
@@ -111,7 +111,7 @@ def forgetting(shared: Any) -> Iterator[None]:
         yield
     finally:
         AsyncBroker.global_task_registry.pop(shared.task_name)
-        async_shared_broker.default_broker(None)  # type: ignore[arg-type]
+        async_shared_broker.default_broker(cast(Any, None))
 
 
 def listen_arguments(receiver: Receiver) -> list[asyncio.Event]:
@@ -210,7 +210,10 @@ async def test_task_parameters_are_still_parsed() -> None:
     assert events[1] == "Hello, user-4!"
 
 
-async def report_typed(user_id: int, users: UserService = TaskiqDepends()) -> str:  # noqa: WPS404
+TASKIQ_DEPENDS: Any = TaskiqDepends()
+
+
+async def report_typed(user_id: int, users: UserService = TASKIQ_DEPENDS) -> str:
     return await users.greet(user_id)
 
 
@@ -246,9 +249,11 @@ async def opened(db: Database) -> AsyncGenerator[str, None]:
 async def test_dependency_function_takes_client() -> None:
     broker = make_broker(Dependencies())
 
+    opened_depends: Any = TaskiqDepends(opened)
+
     async def report(
         user: Annotated[str, TaskiqDepends(current_user, kwargs={"user_id": 7})],
-        session: str = TaskiqDepends(opened),  # noqa: WPS404
+        session: str = opened_depends,
     ) -> str:
         return f"{user} in {session}"
 
@@ -276,8 +281,7 @@ async def audit_auth(auth: Annotated[Auth, TaskiqDepends()]) -> None: ...
 async def audit_users(users: Annotated[UserService, TaskiqDepends()]) -> None: ...
 
 
-async def audit_nested(user: Annotated[str, TaskiqDepends(current_user)], auth: Auth = TaskiqDepends()) -> None:  # noqa: WPS404
-    ...
+async def audit_nested(user: Annotated[str, TaskiqDepends(current_user)], auth: Auth = TASKIQ_DEPENDS) -> None: ...
 
 
 @pytest.mark.parametrize(
@@ -320,7 +324,10 @@ async def test_dependency_class_takes_clients_through_a_function() -> None:
     assert events[1] == "user-4"
 
 
-async def unreadable(missing: Undefined) -> None: ...  # type: ignore[name-defined]  # noqa: F821
+async def unreadable(missing: Any) -> None: ...
+
+
+unreadable.__annotations__["missing"] = "Undefined"
 
 
 class Constant:

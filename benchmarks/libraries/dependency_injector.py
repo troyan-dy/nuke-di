@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import fields
 from functools import partial
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from dependency_injector import containers, providers
 from suite.trees import Tree
@@ -26,7 +26,7 @@ def _wired(
     made: dict[str, Any],
 ) -> dict[str, Any]:
     wired = {}
-    for field in fields(client_class):  # type: ignore[arg-type]
+    for field in fields(cast(Any, client_class)):
         hint = field.type
         name = hint if isinstance(hint, str) else str(hint.__name__)
         wired[field.name] = made[name]
@@ -40,7 +40,7 @@ def cold(tree: Tree) -> object:
 def warm(tree: Tree) -> Callable[[], object]:
     root = root_provider(tree)
     root()
-    return root  # type: ignore[no-any-return]
+    return cast(Callable[[], object], root)
 
 
 async def start(root: type[Client]) -> Stop:
@@ -50,7 +50,9 @@ async def start(root: type[Client]) -> Stop:
         resource = _resource(client_class, made)
         setattr(container, client_class.__name__, resource)
         made[client_class] = resource
-    await container.init_resources()  # type: ignore[misc]
+    initialized = container.init_resources()
+    if initialized is not None:
+        await initialized
     return partial(_shutdown, container)
 
 
@@ -61,7 +63,9 @@ def _resource(client_class: type[Client], made: dict[type[Client], Any]) -> Any:
 
 
 async def _shutdown(container: containers.DynamicContainer) -> None:
-    await container.shutdown_resources()  # type: ignore[misc]
+    stopped = container.shutdown_resources()
+    if stopped is not None:
+        await stopped
 
 
 DEPENDENCY_INJECTOR: Final = Library("dependency-injector", "dependency-injector", cold, warm, start=start)

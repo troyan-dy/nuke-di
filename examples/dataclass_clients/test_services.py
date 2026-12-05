@@ -1,4 +1,5 @@
 import dataclasses
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -33,4 +34,4 @@ def test_fields_are_injected_and_frozen(di: Dependencies) -> None:
 
     assert checkout.payments.pg is checkout.pg
     with pytest.raises(dataclasses.FrozenInstanceError):
-        checkout.pg = Postgres()  # type: ignore[misc]
+        cast(Any, checkout).pg = Postgres()

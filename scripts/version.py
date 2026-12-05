@@ -46,7 +46,7 @@ def _version_in(pyproject: str) -> str:
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
     command = ["git", *args]
-    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)  # noqa: S603
+    return subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=False)
 
 
 def _fail(errors: list[str]) -> int:
@@ -56,7 +56,7 @@ def _fail(errors: list[str]) -> int:
     return 1
 
 
-def main(argv: list[str]) -> int:  # pragma: no cover
+def main(argv: list[str]) -> int:
     version = _version_in((ROOT / "pyproject.toml").read_text())
     changelog = (ROOT / "CHANGELOG.md").read_text()
 
@@ -85,5 +85,5 @@ def main(argv: list[str]) -> int:  # pragma: no cover
     return 0
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

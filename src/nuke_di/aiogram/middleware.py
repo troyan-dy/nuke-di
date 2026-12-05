@@ -24,7 +24,7 @@ class _Clients(BaseMiddleware):
         self,
         handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
         event: TelegramObject,
-        data: dict[str, Any],  # noqa: WPS110
+        data: dict[str, Any],
     ) -> Any:
         callback = data["handler"].callback
         arguments = self._arguments_of(callback)

@@ -3,10 +3,9 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import functools
-import types
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any, ForwardRef
+from typing import TYPE_CHECKING, Any, ForwardRef, cast
 
 import pytest
 from aiogram import Bot, Dispatcher, Router
@@ -21,13 +20,12 @@ from aiogram.types import ErrorEvent, Message, Update, User
 from nuke_di import DI, Client, ConnectError, Dependencies
 from nuke_di.aiogram import setup
 from nuke_di.aiogram.framework import _AIOGRAM
+from nuke_di.aiogram.signatures import _client_arguments
 from tests.integration_contract.check import check
 from tests.sequences import repeated
 
 if TYPE_CHECKING:
     from decimal import Decimal
-
-    from missing import Missing  # type: ignore[import-not-found]
 
 events: list[str] = []
 
@@ -73,7 +71,7 @@ class Broken(Client):
 
 
 class Offline(BaseSession):
-    async def make_request(self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:  # noqa: ASYNC109
+    async def make_request(self, bot: Bot, method: TelegramMethod[Any], *args: Any, **kwargs: Any) -> Any:
         raise AssertionError(f"{type(method).__name__} would reach Telegram")
 
     def stream_content(self, *args: Any, **kwargs: Any) -> AsyncGenerator[bytes, None]:
@@ -160,8 +158,10 @@ async def test_global_container_by_default() -> None:
 
 async def test_handler_stays_callable_directly() -> None:
     make_dispatcher(Dependencies()).message.register(greet)
+    message = update().message
+    assert message is not None
 
-    assert await greet(update().message, UserService(FakeDatabase())) == "Hello, alice!"  # type: ignore[arg-type]
+    assert await greet(message, UserService(FakeDatabase())) == "Hello, alice!"
 
 
 async def test_routers_nested_before_and_after_setup() -> None:
@@ -255,7 +255,7 @@ async def test_class_based_handler_is_left_to_aiogram() -> None:
 
     @dp.message()
     class Hello(MessageHandler):
-        async def handle(self) -> str:  # noqa: WPS110
+        async def handle(self) -> str:
             first_name = self.from_user.first_name if self.from_user else ""
             return f"hello {first_name}"
 
@@ -279,8 +279,11 @@ async def test_error_handler_gets_clients() -> None:
         assert await dp.feed_update(BOT, update()) == "boom Hello, user-3!"
 
 
-async def unevaluable(message: Message, amount: Decimal, users: UserService, note: Missing | None = None) -> str:
+async def unevaluable(message: Message, amount: Decimal, users: UserService, note: Any = None) -> str:
     return "unevaluable"
+
+
+unevaluable.__annotations__["note"] = "Missing | None"
 
 
 async def test_handler_with_unevaluable_hints_is_left_to_aiogram() -> None:
@@ -292,8 +295,11 @@ async def test_handler_with_unevaluable_hints_is_left_to_aiogram() -> None:
             await dp.feed_update(BOT, update())
 
 
-async def broken_hint(message: Message, users: UserService, other: types.NoSuchThing | None = None) -> str:  # type: ignore[name-defined]
+async def broken_hint(message: Message, users: UserService, other: Any = None) -> str:
     return await users.greet(5)
+
+
+broken_hint.__annotations__["other"] = "types.NoSuchThing | None"
 
 
 async def test_hint_that_fails_with_another_error_is_skipped() -> None:
@@ -306,7 +312,7 @@ async def test_hint_that_fails_with_another_error_is_skipped() -> None:
 
 async def test_hints_set_by_hand_with_a_forward_reference() -> None:
     async def handler(message: Any, users: Any, note: Any = None) -> str:
-        return await users.greet(8)  # type: ignore[no-any-return]
+        return cast(str, await users.greet(8))
 
     handler.__annotations__ = {"message": Message, "users": UserService, "note": ForwardRef("Missing")}
     dp = make_dispatcher(Dependencies())
@@ -476,7 +482,7 @@ class FakeTelegram(Offline):
         self.updates = updates
         self.sent: list[str] = []
 
-    async def make_request(self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:  # noqa: ASYNC109
+    async def make_request(self, bot: Bot, method: TelegramMethod[Any], *args: Any, **kwargs: Any) -> Any:
         if isinstance(method, GetMe):
             return User(id=bot.id, is_bot=True, first_name="Test", username="test_bot")
         if isinstance(method, SendMessage):
@@ -690,7 +696,7 @@ def test_setup_twice_and_on_a_router() -> None:
     with pytest.raises(TypeError, match=r"setup\(\) was already called for this dispatcher"):
         setup(dp)
     with pytest.raises(TypeError, match=r"setup\(\) takes the Dispatcher, not <Router"):
-        setup(Router())  # type: ignore[arg-type]
+        setup(cast(Any, Router()))
 
 
 async def test_shutdown_after_a_failed_startup_runs_the_shutdown_handlers() -> None:
@@ -821,3 +827,10 @@ async def contract_run(dp: Dispatcher, lifespan: bool) -> AsyncIterator[Callable
 
 async def test_keeps_the_integration_contract() -> None:
     await check(_AIOGRAM, contract_app, contract_run)
+
+
+def test_uninspectable_callable_has_no_client_arguments() -> None:
+    class Uninspectable:
+        __call__ = int.__add__
+
+    assert _client_arguments(Uninspectable()) == []

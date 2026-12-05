@@ -79,7 +79,7 @@ def strict_mypy(root: Path) -> subprocess.CompletedProcess[str]:
         str(root / ".mypy_cache"),
         ".",
     ]
-    return subprocess.run(command, capture_output=True, text=True, check=False, cwd=root)  # noqa: S603
+    return subprocess.run(command, capture_output=True, text=True, check=False, cwd=root)
 
 
 def lay_out(root: Path, block: str) -> None:

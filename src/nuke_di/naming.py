@@ -1,11 +1,11 @@
 from collections import Counter
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, cast
 
 
 def sname(target: Any) -> str:
     try:
-        return target.__name__  # type: ignore[no-any-return]
+        return cast(str, target.__name__)
     except AttributeError:
         return sname(target.__class__)
 

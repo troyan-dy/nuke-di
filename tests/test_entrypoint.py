@@ -2,6 +2,7 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -22,7 +23,7 @@ def test_requires_an_async_function() -> None:
     def main() -> None: ...
 
     with pytest.raises(TypeError, match="async def"):
-        entrypoint(main)  # type: ignore[type-var]  # pyright: ignore[reportArgumentType]
+        cast(Any, entrypoint)(main)
 
 
 @pytest.mark.parametrize(
@@ -107,7 +108,7 @@ print('after the entrypoint')
 
 
 def _run_module(path: Path, arguments: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, "-m", "sample_entrypoint", *arguments],
         cwd=path,
         capture_output=True,

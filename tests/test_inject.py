@@ -1,5 +1,6 @@
 import inspect
 from collections.abc import AsyncGenerator, Generator
+from typing import Any, cast
 
 import pytest
 
@@ -34,16 +35,19 @@ async def test_inject() -> None:
 
 
 def test_inject_rejects_argument_without_type_hint() -> None:
-    def func(number, inner: InnerDeps) -> None:  # type: ignore[no-untyped-def]
-        ...
+    def func(number: object, inner: InnerDeps) -> None: ...
+
+    func.__annotations__ = {"inner": InnerDeps, "return": None}
 
     with pytest.raises(InvalidSignatureError, match='"number"'):
-        Dependencies().inject(func)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).inject(func)
 
 
 def test_inject_allows_untyped_var_arguments() -> None:
-    def func(*args, inner: InnerDeps, **kwargs) -> InnerDeps:  # type: ignore[no-untyped-def]
+    def func(*args: Any, inner: InnerDeps, **kwargs: Any) -> InnerDeps:
         return inner
+
+    func.__annotations__ = {"inner": InnerDeps, "return": InnerDeps}
 
     assert Dependencies().inject(func)().__class__ is InnerDeps
 
@@ -67,16 +71,16 @@ def positional_client(inner: InnerDeps, /) -> None: ...
 def test_optional_client_is_invalid_even_with_a_default() -> None:
     dep = Dependencies()
     with pytest.raises(InvalidSignatureError, match="a client cannot be optional"):
-        dep.resolve(OptionalClient)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(OptionalClient)
     with pytest.raises(InvalidSignatureError, match="a client cannot be optional"):
-        dep.inject(optional_client)  # type: ignore[nuke-di]
+        cast(Any, dep).inject(optional_client)
     assert not dep.clients
 
 
 def test_positional_only_client_fails_at_binding() -> None:
     dep = Dependencies()
     with pytest.raises(InvalidSignatureError, match="is positional-only, a client is passed by keyword"):
-        dep.inject(positional_client)  # type: ignore[nuke-di]
+        cast(Any, dep).inject(positional_client)
     assert not dep.clients
 
 
@@ -203,4 +207,4 @@ def test_inject_validates_clients_declared_in_a_class_constructor() -> None:
     dep = Dependencies()
     assert dep.inject(NeedsClient)().inner is dep.resolve(InnerDeps)
     with pytest.raises(InvalidSignatureError, match="a client cannot be optional"):
-        dep.inject(OptionalClient)  # type: ignore[nuke-di]
+        cast(Any, dep).inject(OptionalClient)

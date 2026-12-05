@@ -18,6 +18,11 @@ class Probe:
         self.running = 0
         self.peak = 0
 
+    def reset(self) -> None:
+        self.events = []
+        self.running = 0
+        self.peak = 0
+
     async def run(self, event: str) -> None:
         self.events.append(f"{event}:start")
         self.running += 1
@@ -39,7 +44,7 @@ probe = Probe()
 
 @pytest.fixture(autouse=True)
 def reset_probe() -> Iterator[None]:
-    probe.__init__()  # type: ignore[misc]
+    probe.reset()
     yield
 
 
@@ -165,13 +170,17 @@ class Signals:
         self.consumer_connected = asyncio.Event()
         self.kafka_disconnected = asyncio.Event()
 
+    def reset(self) -> None:
+        self.consumer_connected = asyncio.Event()
+        self.kafka_disconnected = asyncio.Event()
+
 
 signals = Signals()
 
 
 @pytest.fixture(autouse=True)
 def reset_signals() -> None:
-    signals.__init__()  # type: ignore[misc]
+    signals.reset()
 
 
 class Database(Client):

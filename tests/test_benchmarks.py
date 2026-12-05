@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -60,7 +60,7 @@ class Ran:
 
 def run(*args: str, script: Path = RUN) -> subprocess.CompletedProcess[str]:
     command = [sys.executable, str(script), *args]
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         command,
         capture_output=True,
         encoding="utf-8",
@@ -79,7 +79,7 @@ def ran(out: Path, *args: str, script: Path = RUN) -> Ran:
 @pytest.fixture
 def lifecycle(monkeypatch: pytest.MonkeyPatch) -> Lifecycle:
     monkeypatch.syspath_prepend(str(BENCHMARKS))
-    return import_module("libraries.lifecycle").lifecycle  # type: ignore[no-any-return]
+    return cast(Lifecycle, import_module("libraries.lifecycle").lifecycle)
 
 
 @pytest.fixture(scope="module")

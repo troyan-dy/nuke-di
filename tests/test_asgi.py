@@ -237,7 +237,7 @@ def test_only_clients_are_listed(make: Callable[..., Lifespan], hint: Any) -> No
 def test_imports_no_framework() -> None:
     code = "import sys, nuke_di.asgi; print(sorted(m for m in ('starlette', 'fastapi', 'quart') if m in sys.modules))"
     command = [sys.executable, "-c", code]
-    completed = subprocess.run(command, capture_output=True, text=True, check=True)  # noqa: S603
+    completed = subprocess.run(command, capture_output=True, text=True, check=True)
 
     assert completed.stdout.strip() == "[]"
 

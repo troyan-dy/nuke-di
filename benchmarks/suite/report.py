@@ -1,5 +1,6 @@
 import json
 import platform
+import shutil
 import subprocess
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -20,20 +21,24 @@ def environment(sizes: list[int], repeat: int) -> dict[str, Any]:
         nuke_di = version("nuke-di")
     except PackageNotFoundError:
         nuke_di = None
-    git = subprocess.run(
-        ["git", "rev-parse", "HEAD"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        cwd=ROOT,
-        check=False,
-    )
+    git_bin = shutil.which("git")
+    commit = None
+    if git_bin is not None:
+        git = subprocess.run(
+            [git_bin, "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+            check=False,
+        )
+        commit = git.stdout.strip() or None
     return {
         "nuke_di": nuke_di,
         "python": platform.python_version(),
         "implementation": platform.python_implementation(),
         "platform": platform.platform(),
         "machine": platform.machine(),
-        "commit": git.stdout.strip() or None,
+        "commit": commit,
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "sizes": sizes,
         "repeat": repeat,

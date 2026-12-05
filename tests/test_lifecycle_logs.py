@@ -73,10 +73,10 @@ async def test_startup_summary(caplog: pytest.LogCaptureFixture) -> None:
     postgres = single(
         record for record in caplog.records if record.getMessage().startswith("Connected client Postgres ")
     )
-    duration = summary.duration  # type: ignore[attr-defined]
+    duration = summary.__dict__["duration"]
     assert summary.levelno == logging.INFO
     assert summary.getMessage() == f"Connected 3 clients in {duration:.2f}s"
-    assert 0 < postgres.duration <= duration  # type: ignore[attr-defined]
+    assert 0 < postgres.__dict__["duration"] <= duration
     assert summary.name == "nuke_di"
 
 
@@ -123,7 +123,7 @@ async def test_slow_client_warning(caplog: pytest.LogCaptureFixture) -> None:
     warning = single(record for record in caplog.records if record.levelno == logging.WARNING)
     assert warning.getMessage().startswith("Client Postgres took 0.0")
     assert warning.getMessage().endswith("s to connect, more than half of CONNECT_TIMEOUT_SECONDS (0.09s)")
-    assert warning.client == "Postgres"  # type: ignore[attr-defined]
+    assert warning.__dict__["client"] == "Postgres"
 
 
 async def test_records_carry_structured_fields(caplog: pytest.LogCaptureFixture) -> None:
@@ -137,14 +137,14 @@ async def test_records_carry_structured_fields(caplog: pytest.LogCaptureFixture)
     connected = single(
         record for record in caplog.records if record.getMessage().startswith("Connected client Payments")
     )
-    assert connected.client == "Payments"  # type: ignore[attr-defined]
+    assert connected.__dict__["client"] == "Payments"
     assert not hasattr(connected, "layer")
-    assert connected.duration >= 0  # type: ignore[attr-defined]
+    assert connected.__dict__["duration"] >= 0
 
     for record in caplog.records:
         named = re.search(r"client (\w+)", record.getMessage())
         if named is not None:
-            assert record.client == named[1], record.getMessage()  # type: ignore[attr-defined]
+            assert record.__dict__["client"] == named[1], record.getMessage()
 
 
 async def test_failure_records_carry_client(caplog: pytest.LogCaptureFixture) -> None:
@@ -155,4 +155,4 @@ async def test_failure_records_carry_client(caplog: pytest.LogCaptureFixture) ->
         await dep.connect()
 
     error = single(record for record in caplog.records if record.levelno == logging.ERROR)
-    assert error.client == "Broken"  # type: ignore[attr-defined]
+    assert error.__dict__["client"] == "Broken"

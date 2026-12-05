@@ -1,5 +1,5 @@
 from contextlib import AsyncExitStack
-from typing import Any
+from typing import Any, Final
 
 from aiogram import Dispatcher
 
@@ -7,6 +7,9 @@ from nuke_di._integration import running
 from nuke_di.aiogram.middleware import _Clients
 from nuke_di.aiogram.scan import find
 from nuke_di.core import DI, Dependencies
+
+_EMIT_STARTUP: Final = "emit_startup"
+_EMIT_SHUTDOWN: Final = "emit_shutdown"
 
 
 def setup(dp: Dispatcher, container: Dependencies = DI) -> None:
@@ -20,8 +23,8 @@ def setup(dp: Dispatcher, container: Dependencies = DI) -> None:
         observer.middleware.register(clients)
 
     lifecycle = _Lifecycle(dp, container, clients)
-    dp.emit_startup = lifecycle.startup  # type: ignore[method-assign]
-    dp.emit_shutdown = lifecycle.shutdown  # type: ignore[method-assign]
+    setattr(dp, _EMIT_STARTUP, lifecycle.startup)
+    setattr(dp, _EMIT_SHUTDOWN, lifecycle.shutdown)
 
 
 class _Lifecycle:

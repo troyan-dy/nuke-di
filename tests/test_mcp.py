@@ -223,7 +223,9 @@ async def test_callable_object_is_left_to_the_sdk() -> None:
 
 
 async def test_client_with_a_default_is_filled() -> None:
-    async def count(genre: str, catalog: Catalog = None) -> int:  # type: ignore[assignment]
+    default_catalog: Any = None
+
+    async def count(genre: str, catalog: Catalog = default_catalog) -> int:
         return catalog.count(genre)
 
     server = make_server(Dependencies())
@@ -246,8 +248,10 @@ def test_partial_without_clients_is_left_to_the_sdk() -> None:
     def greet(greeting: str, name: str) -> str:
         return f"{greeting}, {name}!"
 
-    def missing(title: "Missing") -> str:  # type: ignore[name-defined]  # noqa: F821
+    def missing(title: Any) -> str:
         return ""
+
+    missing.__annotations__["title"] = "Missing"
 
     server = make_server(Dependencies())
     for partial in (functools.partial(greet, "Hello"), functools.partial(missing)):
@@ -415,8 +419,10 @@ def test_setup_twice_is_refused() -> None:
 
 
 def test_unresolvable_annotation_is_left_to_the_sdk() -> None:
-    def tool(title: "Missing") -> int:  # type: ignore[name-defined]  # noqa: F821
+    def tool(title: Any) -> int:
         return 1
+
+    tool.__annotations__["title"] = "Missing"
 
     server = make_server(Dependencies())
     with pytest.raises(Exception, match="Unable to evaluate type annotations for callable 'tool'"):

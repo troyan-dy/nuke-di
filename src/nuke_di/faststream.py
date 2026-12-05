@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, cast
 
 from faststream import Depends, FastStream
 from faststream.asgi import AsgiFastStream
@@ -10,10 +10,7 @@ from nuke_di.core import DI, Dependencies
 __all__ = ("setup",)
 
 
-def _noop() -> None: ...  # pragma: no cover
-
-
-_FASTSTREAM_DEPENDS_TYPE = type(Depends(_noop))
+_FASTSTREAM_DEPENDS_TYPE = type(Depends(bool))
 
 _FASTSTREAM = DependsFramework(
     name="FastStream",
@@ -69,4 +66,5 @@ def _subscriber_bindings(subscriber: Any, container: Dependencies) -> Iterator[B
 
 def _declared(handler: Any) -> Callable[..., Any]:
     declared_call = getattr(handler, "_declared_call", None)
-    return handler._original_call if declared_call is None else declared_call  # type: ignore[no-any-return]
+    target = handler._original_call if declared_call is None else declared_call
+    return cast(Callable[..., Any], target)

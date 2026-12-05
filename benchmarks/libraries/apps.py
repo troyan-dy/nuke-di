@@ -58,10 +58,13 @@ class DependencyInjectorContainer(containers.DeclarativeContainer):
 dependency_injector_app = FastAPI()
 
 
+_PROVIDED_DB = Depends(Provide[DependencyInjectorContainer.db])
+
+
 @dependency_injector_app.get("/")
 @inject
 async def dependency_injector_handler(
-    db: Database = Depends(Provide[DependencyInjectorContainer.db]),  # noqa: B008, WPS404
+    db: Database = _PROVIDED_DB,
 ) -> dict[str, bool]:
     return {_OK_KEY: True}
 

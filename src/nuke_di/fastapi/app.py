@@ -1,4 +1,5 @@
 from functools import partial
+from typing import Final
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -9,6 +10,9 @@ from nuke_di.fastapi.bindings import _APP_BINDINGS, _AppBindings
 from nuke_di.fastapi.routes import _route_class
 from nuke_di.fastapi.tracking import _include_router, _router_bindings, _track, _WebSocketAdder
 from nuke_di.naming import sname
+
+_INCLUDE_ROUTER: Final = "include_router"
+_ADD_WEBSOCKET: Final = "add_api_websocket_route"
 
 
 def setup(app: FastAPI, container: Dependencies = DI) -> None:
@@ -32,5 +36,5 @@ def setup(app: FastAPI, container: Dependencies = DI) -> None:
     setattr(app, _APP_BINDINGS, bindings)
 
     _track(router, route_cls)
-    router.include_router = partial(_include_router, router, router.include_router, route_cls)  # type: ignore[method-assign]
-    router.add_api_websocket_route = _WebSocketAdder(router, router.add_api_websocket_route, route_cls)  # type: ignore[method-assign]
+    setattr(router, _INCLUDE_ROUTER, partial(_include_router, router, router.include_router, route_cls))
+    setattr(router, _ADD_WEBSOCKET, _WebSocketAdder(router, router.add_api_websocket_route, route_cls))

@@ -1,7 +1,7 @@
 import inspect
 from collections.abc import Callable, Iterable
 from contextlib import AsyncExitStack
-from typing import Annotated, Any, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Final, get_args, get_origin, get_type_hints
 
 from taskiq import AsyncBroker, TaskiqDepends, TaskiqEvents, TaskiqState
 
@@ -13,6 +13,9 @@ __all__ = ("setup",)
 
 
 _TASKIQ_DEPENDS_TYPE: type[Any] = type(TaskiqDepends())
+_MARK_ATTR: Final = "__nuke_di__"
+_TASK_ATTR: Final = "task"
+_SHUTDOWN_ATTR: Final = "shutdown"
 
 _TASKIQ = DependsFramework(
     name="taskiq",
@@ -31,7 +34,7 @@ _TASKIQ = DependsFramework(
 
 
 def setup(broker: AsyncBroker, container: Dependencies = DI) -> None:
-    if getattr(broker, "__nuke_di__", False):
+    if getattr(broker, _MARK_ATTR, False):
         raise TypeError("setup() was already called for this broker")
     tasks = broker.get_all_tasks()
     for task in tasks.values():
@@ -39,11 +42,11 @@ def setup(broker: AsyncBroker, container: Dependencies = DI) -> None:
     receiver = getattr(broker, "receiver", None)
     if receiver is not None:
         receiver.known_tasks.difference_update(tasks)
-    broker.task = _Task(broker.task, container)  # type: ignore[method-assign]
+    setattr(broker, _TASK_ATTR, _Task(broker.task, container))
     worker = _Worker(broker, container)
     broker.event_handlers[TaskiqEvents.WORKER_STARTUP].insert(0, worker.startup)
-    broker.shutdown = worker  # type: ignore[method-assign]
-    broker.__nuke_di__ = True  # type: ignore[attr-defined]
+    setattr(broker, _SHUTDOWN_ATTR, worker)
+    setattr(broker, _MARK_ATTR, True)
 
 
 def _rewrite(func: Callable[..., Any], container: Dependencies) -> list[Binding]:

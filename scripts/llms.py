@@ -106,7 +106,7 @@ def _stale(generated: dict[str, str]) -> list[str]:
     return stale
 
 
-def main(argv: list[str]) -> int:  # pragma: no cover
+def main(argv: list[str]) -> int:
     generated = outputs()
     if argv == ["--check"]:
         stale = _stale(generated)
@@ -118,5 +118,5 @@ def main(argv: list[str]) -> int:  # pragma: no cover
     return 0
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

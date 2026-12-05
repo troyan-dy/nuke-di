@@ -28,7 +28,7 @@ class NukeDIPlugin(Plugin):
     def get_base_class_hook(self, fullname: str) -> Callable[[ClassDefContext], None] | None:
         return _record_arguments if self._subclasses(fullname, CLIENT) else None
 
-    def get_additional_indirect_deps(self, file: MypyFile) -> set[str]:  # noqa: WPS110
+    def get_additional_indirect_deps(self, file: MypyFile) -> set[str]:
         return self._walked.pop(file.path, set())
 
     def _subclasses(self, fullname: str, base: str) -> bool:

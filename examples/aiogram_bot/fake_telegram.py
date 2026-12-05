@@ -27,7 +27,7 @@ class FakeTelegram(BaseSession):
         self.updates = updates
         self.sent: list[str] = []
 
-    async def make_request(self, bot: Bot, method: TelegramMethod[Any], timeout: int | None = None) -> Any:  # noqa: ASYNC109
+    async def make_request(self, bot: Bot, method: TelegramMethod[Any], *args: Any, **kwargs: Any) -> Any:
         if isinstance(method, GetMe):
             return User(id=bot.id, is_bot=True, first_name="Demo", username="demo_bot")
         if isinstance(method, GetUpdates):

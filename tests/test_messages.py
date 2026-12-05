@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -166,10 +166,10 @@ def test_resolve_refuses_what_is_not_a_client(not_a_client: Any, name: str) -> N
 def test_inject_leaves_a_non_client_argument_to_the_caller() -> None:
     def handler(settings: Settings) -> None: ...
 
-    injected = Dependencies().inject(handler)
+    injected: Any = Dependencies().inject(handler)
 
     with pytest.raises(TypeError):
-        injected()  # type: ignore[call-arg]
+        injected()
 
 
 def test_a_non_client_argument_is_named_with_the_path() -> None:
@@ -177,7 +177,7 @@ def test_a_non_client_argument_is_named_with_the_path() -> None:
         InvalidSignatureError,
         match=r'^Argument "settings" of "Reports.__init__" is Settings, which is not a client \(resolving Reports\)$',
     ):
-        Dependencies().resolve(Reports)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Reports)
 
 
 async def test_a_non_client_on_a_connected_container_gets_the_state_error() -> None:
@@ -186,9 +186,9 @@ async def test_a_non_client_on_a_connected_container_gets_the_state_error() -> N
     await deps.connect()
 
     with pytest.raises(RuntimeError, match=r"^resolve\(\{\}\): the container is already connected"):
-        deps.resolve({})  # type: ignore[arg-type]
+        cast(Any, deps).resolve({})
     with pytest.raises(RuntimeError, match=r"^resolve\(int\): the container is already connected"):
-        deps.resolve(int)  # type: ignore[type-var]
+        cast(Any, deps).resolve(int)
     await deps.disconnect()
 
 
@@ -196,8 +196,8 @@ def test_mock_and_override_refuse_what_is_not_a_client() -> None:
     deps = Dependencies()
 
     with pytest.raises(InvalidSignatureError, match=r"^Settings is not a client: subclass Client$"):
-        deps.mock(Settings)  # type: ignore[type-var]
-    with pytest.raises(InvalidSignatureError, match=r"^int is not a client"), deps.override(int):  # type: ignore[type-var]
+        cast(Any, deps).mock(Settings)
+    with pytest.raises(InvalidSignatureError, match=r"^int is not a client"), cast(Any, deps).override(int):
         ...
     assert not deps.clients
 
@@ -205,7 +205,7 @@ def test_mock_and_override_refuse_what_is_not_a_client() -> None:
 def test_a_non_client_is_refused_before_connect() -> None:
     deps = Dependencies()
     with pytest.raises(InvalidSignatureError):
-        deps.resolve(Settings)  # type: ignore[type-var]
+        cast(Any, deps).resolve(Settings)
     assert not deps.clients
 
 
@@ -213,12 +213,14 @@ async def test_two_clients_with_one_name_are_told_apart_by_module(caplog: pytest
     billing = other_module_client("Database")
 
     class Root(Client):
-        def __init__(self, orders: Database, billing: billing) -> None:  # type: ignore[valid-type]
+        def __init__(self, orders: Database, billing: Any) -> None:
             self.orders = orders
             self.billing = billing
 
+    Root.__init__.__annotations__["billing"] = billing
+
     deps = Dependencies()
-    deps.resolve(Root)
+    cast(Any, deps).resolve(Root)
     caplog.set_level(logging.DEBUG, logger="nuke_di")
     await deps.connect()
     await deps.disconnect()
@@ -231,13 +233,15 @@ def test_two_clients_with_one_name_are_told_apart_in_the_path() -> None:
     billing = other_module_client("Database")
 
     class Broken(Client):
-        def __init__(self, db: billing, pool: int) -> None: ...  # type: ignore[valid-type]
+        def __init__(self, db: Any, pool: int) -> None: ...
+
+    Broken.__init__.__annotations__["db"] = billing
 
     class Root(Client):
         def __init__(self, orders: Database, broken: Broken) -> None: ...
 
     with pytest.raises(InvalidSignatureError) as excinfo:
-        Dependencies().resolve(Root)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Root)
 
     assert str(excinfo.value) == (
         'Argument "pool" of "Broken.__init__" is int, which is not a client (resolving Root -> Broken)'
@@ -303,9 +307,9 @@ def test_a_nested_class_is_named_in_full_in_an_argument_error() -> None:
         def __init__(self, inner: Outer.Inner | None) -> None: ...
 
     with pytest.raises(InvalidSignatureError, match=r"is Outer.Inner \| None, a client cannot be optional"):
-        Dependencies().resolve(Reports)  # type: ignore[nuke-di]
+        cast(Any, Dependencies()).resolve(Reports)
     with pytest.raises(InvalidSignatureError, match=r"^Outer is not a client"):
-        Dependencies().resolve(Outer)  # type: ignore[type-var]
+        cast(Any, Dependencies()).resolve(Outer)
 
 
 async def test_a_unique_name_stays_short(caplog: pytest.LogCaptureFixture) -> None:
@@ -320,7 +324,7 @@ async def test_a_unique_name_stays_short(caplog: pytest.LogCaptureFixture) -> No
 
 def _connected_names(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [
-        str(record.client)  # type: ignore[attr-defined]
+        str(record.__dict__["client"])
         for record in caplog.records
         if record.getMessage().startswith("Connected client ")
     ]

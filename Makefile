@@ -14,7 +14,7 @@ install: ## Install the package and dev dependencies
 
 .PHONY: lint
 lint: ## Run ruff (lint + format check), flake8 (WPS + NC001), mypy and pyright
-	uv run ruff check .
+	uv run ruff check --ignore-noqa .
 	uv run ruff format --check .
 	uv run flake8 .
 	uv run --group compare mypy

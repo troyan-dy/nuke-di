@@ -12,13 +12,16 @@ async def bestseller(db: Database) -> str:
     return (await db.titles("fantasy"))[0]
 
 
+_BESTSELLER = Depends(bestseller)
+
+
 @mcp.tool(description="How many books of a genre the shop has.")
 async def count_books(genre: str, catalog: Catalog) -> int:
     return await catalog.count(genre)
 
 
 @mcp.tool(description="The book to start with.")
-async def recommend(title: str = Depends(bestseller)) -> str:  # noqa: WPS404
+async def recommend(title: str = _BESTSELLER) -> str:
     return f"Start with {title}."
 
 

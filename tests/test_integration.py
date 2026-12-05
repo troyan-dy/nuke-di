@@ -199,16 +199,19 @@ async def greeting(greeter: Greeter) -> str:
     return greeter.greet()
 
 
-GREETING = ToyDepends(greeting)
+GREETING: Any = ToyDepends(greeting)
 
 
-async def wrapped(  # type: ignore[no-untyped-def]
-    missing: "Missing",  # type: ignore[name-defined]  # noqa: F821
+async def wrapped(
+    missing: Any,
     greeter: "Greeter",
-    text: "str" = GREETING,  # type: ignore[assignment]
-    untyped=None,
-) -> "Missing":  # type: ignore[name-defined]  # noqa: F821
+    text: "str" = GREETING,
+    untyped: Any = None,
+) -> Any:
     return text
+
+
+wrapped.__annotations__ = {"missing": "Missing", "greeter": "Greeter", "text": "str", "return": "Missing"}
 
 
 async def test_bind_evaluates_each_hint_on_its_own() -> None:

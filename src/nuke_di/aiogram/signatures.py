@@ -17,7 +17,7 @@ def _client_arguments(call: Any) -> list[_ClientArgument]:
         return []
     try:
         arguments = inspect.signature(target, **_SIGNATURE).parameters
-    except (TypeError, ValueError):  # pragma: no cover
+    except (TypeError, ValueError):
         return []
     return _clients_among(arguments, _hints(function, arguments))
 

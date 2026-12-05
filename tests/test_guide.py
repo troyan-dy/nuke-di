@@ -148,7 +148,7 @@ def run_python(
     merge_stderr: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     stderr_stream = subprocess.STDOUT if merge_stderr else subprocess.PIPE
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, *args],
         cwd=cwd,
         env=scrubbed_environment(),

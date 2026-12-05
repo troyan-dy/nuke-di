@@ -11,6 +11,8 @@ from suite.trees import Tree, client
 from nuke_di import Client
 
 PRODUCT_PAGE: Final = "product page: 21 clients, connect() of 10\u2013300 ms"
+_CONNECT_SECONDS: Final = "connect_seconds"
+_DISCONNECT_SECONDS: Final = "disconnect_seconds"
 
 
 class Node(NamedTuple):
@@ -52,8 +54,8 @@ def product_page() -> type[Client]:
     for name, node in PRODUCT_PAGE_TREE.items():
         dependencies = [made[dependency] for dependency in node.dependencies]
         client_class = client(name, dependencies, base=Sleeper)
-        client_class.connect_seconds = node.connect  # type: ignore[attr-defined]
-        client_class.disconnect_seconds = node.disconnect  # type: ignore[attr-defined]
+        setattr(client_class, _CONNECT_SECONDS, node.connect)
+        setattr(client_class, _DISCONNECT_SECONDS, node.disconnect)
         made[name] = client_class
     return made["ProductPageApi"]
 

@@ -48,7 +48,7 @@ async def _override(framework: Framework, make_app: Any, run: Any) -> None:
 async def _not_connected(framework: Framework, make_app: Any, run: Any) -> None:
 
     async def handler(greeter: Greeter) -> None:
-        _events.append(greeter.greet())  # pragma: no cover
+        _events.append(greeter.greet())
 
     expected = framework.not_connected.format(client="Greeter")
     try:
@@ -65,7 +65,7 @@ async def _not_connected(framework: Framework, make_app: Any, run: Any) -> None:
 async def _failed_connect(framework: Framework, make_app: Any, run: Any) -> None:
 
     async def handler(broken: Broken) -> None:
-        _events.append("handler")  # pragma: no cover
+        _events.append("handler")
 
     container = Dependencies()
     expected = "Broken.connect() raised OSError"

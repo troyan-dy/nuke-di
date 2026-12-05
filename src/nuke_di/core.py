@@ -34,7 +34,7 @@ _Lifecycle: TypeAlias = Literal["connecting", "connected", "disconnecting"]
 
 
 @dataclass(eq=False, repr=False)
-class Dependencies:  # noqa: WPS214
+class Dependencies:
     settings: DependenciesSettings | None = None
     _clients: dict[ClientClass, Registration] = field(default_factory=dict, init=False)
     _state: _Lifecycle | None = field(default=None, init=False)

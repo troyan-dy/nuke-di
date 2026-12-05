@@ -1,13 +1,18 @@
 import inspect
 import weakref
 from collections.abc import Callable
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Final, cast
 
 from nuke_di._integration.binding import Binding, DependsFramework, client_of
 from nuke_di._integration.hints import _depends, _hint_class, _hints, _signature
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
 from nuke_di.types import Client
+
+_SIGNATURE_ATTR: Final = "__signature__"
+_OWNER_ATTR: Final = "__nuke_di_owner__"
+_ORIGINAL_SIGNATURE_ATTR: Final = "__nuke_di_signature__"
+_BINDINGS_ATTR: Final = "__nuke_di_bindings__"
 
 
 def bind(
@@ -26,7 +31,7 @@ def bind(
     if bound is not None:
         return bound
 
-    signature = call.__dict__.get("__nuke_di_signature__") or _signature(call)
+    signature = call.__dict__.get(_ORIGINAL_SIGNATURE_ATTR) or _signature(call)
     if signature is None:
         return []
     rewrite = _Rewrite(container, framework, _hints(init, signature))
@@ -45,7 +50,7 @@ def _bound(
     framework: DependsFramework,
 ) -> list[Binding] | None:
     marks = call.__dict__
-    owner = marks.get("__nuke_di_owner__")
+    owner = marks.get(_OWNER_ATTR)
     if owner is None:
         return None
     if owner[1] is not framework:
@@ -54,7 +59,7 @@ def _bound(
             f"its signature for one framework, so give each framework its own function"
         )
     if owner[0]() is container or not framework.per_container:
-        return cast(list[Binding], marks["__nuke_di_bindings__"])
+        return cast(list[Binding], marks[_BINDINGS_ATTR])
     return None
 
 
@@ -98,12 +103,12 @@ def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _R
         return_annotation = rewrite.hints.get("return", signature.return_annotation)
     rewritten = signature.replace(parameters=rewrite.arguments, return_annotation=return_annotation)
     if inspect.isclass(call):
-        call.__signature__ = _ClassSignature(call, rewritten)  # type: ignore[attr-defined]
+        setattr(call, _SIGNATURE_ATTR, _ClassSignature(call, rewritten))
     else:
-        call.__signature__ = rewritten  # type: ignore[attr-defined]
-    call.__nuke_di_owner__ = (weakref.ref(rewrite.container), rewrite.framework)  # type: ignore[attr-defined]
-    call.__nuke_di_signature__ = signature  # type: ignore[attr-defined]
-    call.__nuke_di_bindings__ = rewrite.reachable  # type: ignore[attr-defined]
+        setattr(call, _SIGNATURE_ATTR, rewritten)
+    setattr(call, _OWNER_ATTR, (weakref.ref(rewrite.container), rewrite.framework))
+    setattr(call, _ORIGINAL_SIGNATURE_ATTR, signature)
+    setattr(call, _BINDINGS_ATTR, rewrite.reachable)
 
 
 class _ClassSignature:

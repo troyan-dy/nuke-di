@@ -3,7 +3,7 @@ import inspect
 import operator
 import weakref
 from collections.abc import Mapping
-from typing import Any, get_type_hints
+from typing import Any, cast, get_type_hints
 
 from fastmcp.dependencies import Dependency, Depends
 
@@ -32,7 +32,7 @@ def _bind(call: Any, container: Dependencies) -> list[Binding]:
             f"rewrites its signature for one framework, so give each framework its own function"
         )
     if owner is not None:
-        return function.__dict__["__nuke_di_bindings__"]  # type: ignore[no-any-return]
+        return cast(list[Binding], function.__dict__["__nuke_di_bindings__"])
     try:
         hints = get_type_hints(function, include_extras=True)
     except NameError:
@@ -87,7 +87,7 @@ class _Rewrite:
 def _read_by_fastmcp(function: Any) -> bool:
     try:
         from uncalled_for.introspection import _parameter_cache
-    except ImportError:  # pragma: no cover
+    except ImportError:
         return False
     return function in _parameter_cache
 

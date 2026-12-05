@@ -1,5 +1,6 @@
 import functools
 import inspect
+import sys
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -16,7 +17,7 @@ from mcp.types import TextContent, TextResourceContents
 from nuke_di import DI, Client, ConnectError, Dependencies
 from nuke_di.fastapi import setup as fastapi_setup
 from nuke_di.fastmcp import setup
-from nuke_di.fastmcp.signatures import _FASTMCP
+from nuke_di.fastmcp.signatures import _FASTMCP, _read_by_fastmcp
 from tests.integration_contract.check import check
 from tests.integration_contract.outcomes import Send
 from tests.sequences import repeated, single
@@ -181,7 +182,9 @@ async def test_tool_object_and_callable_object_are_left_to_fastmcp() -> None:
 
 
 async def test_client_with_a_default_is_filled() -> None:
-    async def count_books(genre: str, catalog: Catalog = None) -> int:  # type: ignore[assignment]
+    default_catalog: Any = None
+
+    async def count_books(genre: str, catalog: Catalog = default_catalog) -> int:
         return catalog.count(genre)
 
     server = make_server(Dependencies())
@@ -211,7 +214,9 @@ def test_partial_callable_object_and_class_with_clients_are_refused() -> None:
         def __init__(self, db: Database) -> None:
             self.db = db
 
-    async def read(reader: Reader = Depends(Reader)) -> str:  # noqa: WPS404
+    reader_depends: Any = Depends(Reader)
+
+    async def read(reader: Reader = reader_depends) -> str:
         return ""
 
     server = make_server(Dependencies())
@@ -261,7 +266,9 @@ async def test_own_dependency_of_a_client_type_is_kept() -> None:
     def fake() -> Catalog:
         return Catalog(FakeDatabase())
 
-    async def count_books(genre: str, catalog: Catalog = Depends(fake)) -> int:  # noqa: WPS404
+    fake_depends: Any = Depends(fake)
+
+    async def count_books(genre: str, catalog: Catalog = fake_depends) -> int:
         return catalog.count(genre)
 
     server = make_server(Dependencies())
@@ -299,21 +306,23 @@ async def test_dependency_takes_clients() -> None:
     def genres(catalog: Catalog, **options: Any) -> list[str]:
         return sorted(catalog.db.books)
 
-    async def first_genre(db: Database, names: list[str] = Depends(genres)) -> str:  # noqa: WPS404
+    genres_depends: Any = Depends(genres)
+
+    async def first_genre(db: Database, names: list[str] = genres_depends) -> str:
         return f"{names[0]} ({len(db.books[names[0]])})"
 
-    async def browse(genre: str = Depends(first_genre)) -> str:  # noqa: WPS404
+    first_genre_depends: Any = Depends(first_genre)
+
+    async def browse(genre: str = first_genre_depends) -> str:
         return genre
 
     server = make_server(Dependencies())
     server.tool(browse)
 
     async with MCPClient(server) as client:
-        tool = single(await client.list_tools())
-        tool_result = await client.call_tool("browse", {})
+        assert single(await client.list_tools()).input_schema["properties"] == {}
+        assert (await client.call_tool("browse", {})).data == "fantasy (2)"
 
-    assert tool.input_schema["properties"] == {}
-    assert tool_result.data == "fantasy (2)"
     assert list(inspect.signature(genres).parameters) == ["catalog", "options"]
 
 
@@ -435,7 +444,8 @@ async def test_tool_called_without_the_lifespan() -> None:
     with pytest.raises(ToolError) as raised:
         await server.call_tool("count_books", {"genre": "fantasy"})
 
-    assert str(raised.value.__cause__.__cause__) == (  # type: ignore[union-attr]
+    assert raised.value.__cause__ is not None
+    assert str(raised.value.__cause__.__cause__) == (
         "Catalog is not connected: run the server with its lifespan, e.g. `async with Client(server)`"
     )
 
@@ -456,7 +466,8 @@ async def test_tool_added_after_startup() -> None:
             await server.call_tool("late", {})
         assert (await client.call_tool("count_books", {"genre": "fantasy"})).data == 2
 
-    assert str(raised.value.__cause__.__cause__) == (  # type: ignore[union-attr]
+    assert raised.value.__cause__ is not None
+    assert str(raised.value.__cause__.__cause__) == (
         "Catalog was not started with the server: add its tool, resource or prompt before the server starts"
     )
 
@@ -486,8 +497,10 @@ def test_setup_twice_is_refused() -> None:
 
 
 def test_unresolvable_annotation_is_left_to_fastmcp() -> None:
-    def tool(title: "Missing") -> int:  # type: ignore[name-defined]  # noqa: F821
+    def tool(title: Any) -> int:
         return 1
+
+    tool.__annotations__["title"] = "Missing"
 
     server = make_server(Dependencies())
     with pytest.raises(NameError, match="Missing"):
@@ -521,3 +534,8 @@ async def contract_run(server: FastMCP[Any], lifespan: bool) -> AsyncIterator[Se
 
 async def test_contract() -> None:
     await check(_FASTMCP, contract_server, contract_run)
+
+
+def test_read_by_fastmcp_returns_false_without_uncalled_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "uncalled_for.introspection", None)
+    assert _read_by_fastmcp(lambda: None) is False

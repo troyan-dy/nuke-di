@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any
+from typing import Any, Final
 
 from fastmcp import FastMCP
 
@@ -13,6 +13,8 @@ from nuke_di.core import DI, Dependencies
 from nuke_di.fastmcp.signatures import _bind
 
 _REGISTRATIONS = ("add_tool", "add_resource", "add_prompt")
+_MARK_ATTR: Final = "__nuke_di__"
+_MOUNT_ATTR: Final = "mount"
 
 _running: ContextVar[Dependencies | None] = ContextVar("nuke_di_fastmcp_running", default=None)
 
@@ -29,7 +31,7 @@ _SERVERS: "weakref.WeakKeyDictionary[FastMCP[Any], _Server]" = weakref.WeakKeyDi
 
 
 def setup(server: FastMCP[Any], container: Dependencies = DI) -> None:
-    if getattr(server._lifespan, "__nuke_di__", False):
+    if getattr(server._lifespan, _MARK_ATTR, False):
         raise TypeError("setup() was already called for this app")
     state = _Server(server.name, container)
     _SERVERS[server] = state
@@ -38,7 +40,7 @@ def setup(server: FastMCP[Any], container: Dependencies = DI) -> None:
     provider = server.local_provider
     for name in _REGISTRATIONS:
         setattr(provider, name, _registration(getattr(provider, name), state))
-    server.mount = partial(_mount, server.mount, state)  # type: ignore[method-assign]
+    setattr(server, _MOUNT_ATTR, partial(_mount, server.mount, state))
 
 
 def _registration(
@@ -81,7 +83,7 @@ def _lifespan(original: Callable[..., Any], state: _Server) -> Callable[..., Any
         finally:
             _running.reset(token)
 
-    wrapper.__nuke_di__ = True  # type: ignore[attr-defined]
+    setattr(wrapper, _MARK_ATTR, True)
     return wrapper
 
 

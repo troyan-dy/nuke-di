@@ -11,6 +11,7 @@ from nuke_di.mypy.names import INDIRECT_DEPS_HOOK
 from nuke_di.mypy.tree import Tree
 
 _BY_KEYWORD: Final = MappingProxyType({ARG_POS: ARG_NAMED, ARG_OPT: ARG_NAMED_OPT})
+_MODULE_REFS: Final = "module_refs"
 
 
 class _Calls:
@@ -49,7 +50,7 @@ class _Calls:
         if INDIRECT_DEPS_HOOK:
             modules = self._walked[ctx.api.path]
         else:
-            modules = ctx.api.module_refs  # type: ignore[attr-defined]
+            modules = getattr(ctx.api, _MODULE_REFS)
         return Tree(ctx.api, ctx.context, root, modules)
 
 

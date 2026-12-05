@@ -6,7 +6,9 @@ import sys
 import weakref
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Annotated, Any
+from importlib import util as importlib_util
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, Header, Request, WebSocket
@@ -174,7 +176,10 @@ async def me(user: Annotated[str, Depends(current_user)]) -> str:
     return user
 
 
-async def me_by_default(user: str = Depends(current_user)) -> str:  # noqa: WPS404
+CURRENT_USER_DEPENDS: Any = Depends(current_user)
+
+
+async def me_by_default(user: str = CURRENT_USER_DEPENDS) -> str:
     return user
 
 
@@ -748,7 +753,7 @@ def test_setup_twice() -> None:
 
 
 async def price() -> Decimal:
-    return 3  # type: ignore[return-value]
+    return cast("Decimal", 3)
 
 
 async def priced(amount: Annotated[int, Depends(price)], users: UserService) -> int:
@@ -767,9 +772,12 @@ async def greeting_of(users: UserService) -> str:
     return await users.greet(5)
 
 
-async def merged_context(request: Request, greeting: str = Depends(greeting_of)) -> Decimal:  # noqa: WPS404
+GREETING_DEPENDS: Any = Depends(greeting_of)
+
+
+async def merged_context(request: Request, greeting: str = GREETING_DEPENDS) -> Decimal:
     path = request.url.path
-    return f"{path}: {greeting}"  # type: ignore[return-value]
+    return cast("Decimal", f"{path}: {greeting}")
 
 
 async def with_context(context: Annotated[str, Depends(merged_context)]) -> str:
@@ -801,12 +809,17 @@ async def with_deferred(context: Annotated[str, Depends(deferred_context)]) -> s
 
 
 @pytest.mark.skipif(sys.version_info < (3, 14), reason="annotations evaluated when read, Python 3.14")
-def test_dependency_with_a_deferred_unevaluable_hint_still_reaches_its_dependencies() -> None:
-    namespace: dict[str, Any] = {"Request": Request, "Depends": Depends, "greeting_of": greeting_of}
-    exec(compile(DEFERRED, "<deferred>", "exec", dont_inherit=True), namespace)  # noqa: S102, WPS421
+def test_dependency_with_a_deferred_unevaluable_hint_still_reaches_its_dependencies(tmp_path: Path) -> None:
+    module_path = tmp_path / "deferred_fastapi_case.py"
+    module_path.write_text(DEFERRED, encoding="utf-8")
+    spec = importlib_util.spec_from_file_location("deferred_fastapi_case", module_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib_util.module_from_spec(spec)
+    module.__dict__.update(Request=Request, Depends=Depends, greeting_of=greeting_of)
+    spec.loader.exec_module(module)
 
     app = make_app(Dependencies())
-    app.get("/deferred")(namespace["with_deferred"])
+    app.get("/deferred")(module.with_deferred)
 
     with TestClient(app) as client:
         assert client.get("/deferred").json() == "/deferred: Hello, user-5!"

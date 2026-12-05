@@ -1,5 +1,5 @@
 import sys
-from typing import Any, TypeAlias
+from typing import Any, TypeAlias, cast
 from unittest.mock import AsyncMock, call
 
 import pytest
@@ -193,7 +193,7 @@ def test_failure_deep_in_a_chain_closes_every_frame(
     assert isinstance(dep.resolve(healthy[-1]), healthy[-1])
     assert (len(dep.clients), dep._resolving) == (1500, [])
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Loop -> LoopLink -> Loop$"):
-        dep.resolve(Loop)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Loop)
 
 
 def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
@@ -229,4 +229,4 @@ def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
     assert dep.clients[Top] is top
 
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Loop -> LoopLink -> Loop$"):
-        dep.resolve(Loop)  # type: ignore[nuke-di]
+        cast(Any, dep).resolve(Loop)

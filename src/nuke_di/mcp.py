@@ -2,7 +2,7 @@ import functools
 import inspect
 from collections.abc import Callable
 from types import TracebackType
-from typing import Annotated, Any, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Final, get_args, get_origin, get_type_hints
 
 from mcp.server.mcpserver import MCPServer, Resolve
 from mcp.server.mcpserver.exceptions import InvalidSignature
@@ -23,13 +23,14 @@ _MCP = DependsFramework(
 )
 
 _SavedAnnotation = tuple[Any, str, Any]
+_ADD_TOOL: Final = "add_tool"
 
 
 def setup(server: MCPServer, container: Dependencies = DI) -> None:
     bindings: list[Binding] = []
     lowlevel = server._lowlevel_server
     lowlevel.lifespan = wrap_lifespan(lowlevel.lifespan, container, lambda: unique(bindings))
-    server.add_tool = _AddTool(server.add_tool, container, bindings)  # type: ignore[method-assign]
+    setattr(server, _ADD_TOOL, _AddTool(server.add_tool, container, bindings))
 
 
 class _AddTool:

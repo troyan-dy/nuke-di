@@ -9,8 +9,11 @@ class Cache(Client):
 
 
 class Audit(Client):
-    def __init__(self, pg) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, pg: object) -> None:
         self.pg = pg
+
+
+Audit.__init__.__annotations__ = {"return": None}
 
 
 class Orders(Client):

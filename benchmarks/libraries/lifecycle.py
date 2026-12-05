@@ -2,9 +2,11 @@ import asyncio
 import inspect
 from collections.abc import AsyncIterator, Callable
 from functools import partial
-from typing import Any, get_type_hints
+from typing import Any, Final, cast, get_type_hints
 
 from nuke_di import Client
+
+_SIGNATURE_ATTR: Final = "__signature__"
 
 
 def init_arguments(client_class: type[Client]) -> dict[str, type[Client]]:
@@ -34,8 +36,8 @@ def lifecycle(client_class: type[Client]) -> Callable[..., AsyncIterator[Client]
         await instance.disconnect()
 
     hints = init_arguments(client_class)
-    returned = AsyncIterator[client_class]  # type: ignore[valid-type]
-    factory.__signature__ = _signature(hints, returned)  # type: ignore[attr-defined]
+    returned: Any = cast(Any, AsyncIterator)[client_class]
+    setattr(factory, _SIGNATURE_ATTR, _signature(hints, returned))
     factory.__annotations__ = {**hints, "return": returned}
     name = f"make_{client_class.__name__}"
     factory.__name__ = name

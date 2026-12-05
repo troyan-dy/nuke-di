@@ -17,7 +17,7 @@ _MICROSECONDS: Final = 1_000_000
 
 
 def import_seconds(module: str) -> float:
-    process = subprocess.run(  # noqa: S603
+    process = subprocess.run(
         [sys.executable, "-X", "importtime", "-c", f"import {module}"],
         capture_output=True,
         text=True,

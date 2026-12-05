@@ -13,7 +13,7 @@ from nuke_di.types import Client
 def _markers() -> tuple[Any, ...]:
     try:
         return _current_markers()
-    except ImportError:  # pragma: no cover
+    except ImportError:
         from litestar.params import Dependency as DependencyKwarg
 
         return (DependencyKwarg(skip_validation=True),)

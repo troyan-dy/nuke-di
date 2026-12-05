@@ -24,5 +24,6 @@ async def audited(audit: Audit) -> None: ...
 
 
 def test_wiring_catches_a_broken_init() -> None:
+    broken: Callable[..., object] = audited
     with pytest.raises(InvalidSignatureError, match=r'Argument "table" of "Audit.__init__" is str'):
-        Dependencies().inject(audited)  # type: ignore[nuke-di]
+        Dependencies().inject(broken)

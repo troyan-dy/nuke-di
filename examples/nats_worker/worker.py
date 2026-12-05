@@ -1,5 +1,6 @@
 import asyncio
 import functools
+from typing import Any, cast
 
 from nats.aio.msg import Msg
 from nuke_di import entrypoint
@@ -30,5 +31,5 @@ async def consume(nats: Nats, orders: Orders) -> None:
     try:
         await asyncio.Future()
     finally:
-        await subscription.drain()  # type: ignore[no-untyped-call]
+        await cast(Any, subscription).drain()
         print("worker: stopped")

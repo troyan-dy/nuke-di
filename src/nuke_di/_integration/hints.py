@@ -39,16 +39,12 @@ def _probe_hint(
     annotation: Any,
 ) -> dict[str, Any]:
     namespace = getattr(inspect.unwrap(init), "__globals__", {})
-    probe = types.FunctionType(_probe.__code__, namespace)
+    probe = types.FunctionType(_probe_hint.__code__, namespace)
     probe.__annotations__ = {name: annotation}
     try:
         return get_type_hints(probe, include_extras=True)
     except NameError:
         return {name: annotation}
-
-
-def _probe() -> None:  # pragma: no cover
-    ...
 
 
 def _hint_class(hint: Any) -> Any:

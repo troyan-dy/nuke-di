@@ -63,8 +63,10 @@ async def _step_when_ready(
     waits_for: dict[ClientClass, list[ClientClass]],
     done: dict[ClientClass, asyncio.Event],
 ) -> None:
-    for other in waits_for[key]:
-        await done[other].wait()  # noqa: WPS476
+    pending = waits_for[key]
+    if pending:
+        waits = (done[other].wait() for other in pending)
+        await asyncio.gather(*waits)
     await step(key, client)
     done[key].set()
 

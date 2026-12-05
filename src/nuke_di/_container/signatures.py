@@ -1,6 +1,6 @@
 import inspect
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, get_type_hints
+from typing import TYPE_CHECKING, Any, Final, get_type_hints
 
 from nuke_di._container.arguments import VARIADIC, Argument, argument_problem, init_arguments
 from nuke_di._container.messages import hints_error, names, signature_error
@@ -11,6 +11,8 @@ from nuke_di.types import Client, isclient
 if TYPE_CHECKING:
     from nuke_di.core import Dependencies
 
+_ARGUMENTS_ATTR: Final = "__nuke_di_arguments__"
+
 
 def client_arguments(
     container: "Dependencies",
@@ -20,9 +22,7 @@ def client_arguments(
     if init is object.__init__:
         return {}
 
-    entry: tuple[Callable[..., Any], dict[str, type[Client]]] | None = getattr(
-        client_class, "__nuke_di_arguments__", None
-    )
+    entry: tuple[Callable[..., Any], dict[str, type[Client]]] | None = getattr(client_class, _ARGUMENTS_ATTR, None)
     if entry is not None and entry[0] is init:
         return entry[1]
 
@@ -32,7 +32,7 @@ def client_arguments(
         raise _init_hints_error(container, client_class, exc) from exc
     arguments = _read_arguments(container, client_class, init, hints)
     try:
-        client_class.__nuke_di_arguments__ = (init, arguments)  # type: ignore[attr-defined]
+        setattr(client_class, _ARGUMENTS_ATTR, (init, arguments))
     except AttributeError:
         return arguments
     return arguments

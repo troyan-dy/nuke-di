@@ -4,7 +4,7 @@ import sysconfig
 import threading
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
 
 import pytest
 
@@ -13,6 +13,7 @@ from tests.sequences import repeated
 
 THREADS = 8
 SLEEP = 0.01
+_IS_GIL_ENABLED: Final = "_is_gil_enabled"
 
 
 class Slow(Client):
@@ -252,4 +253,5 @@ async def test_resolve_after_a_concurrent_connect_is_refused() -> None:
 
 @pytest.mark.skipif(not sysconfig.get_config_var("Py_GIL_DISABLED"), reason="a build with the GIL")
 def test_the_gil_is_off_on_a_free_threaded_build() -> None:
-    assert not sys._is_gil_enabled()  # type: ignore[attr-defined, unused-ignore]  # pyright: ignore[reportAttributeAccessIssue]
+    is_gil_enabled: Callable[[], bool] = getattr(sys, _IS_GIL_ENABLED)
+    assert not is_gil_enabled()

@@ -1,4 +1,5 @@
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -9,7 +10,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
-from xml.etree import ElementTree
 
 import pytest
 
@@ -68,7 +68,7 @@ def test_every_example_is_listed() -> None:
 
 def test_example_tests_pass(tmp_path: Path) -> None:
     report = tmp_path / "examples.xml"
-    completed = subprocess.run(  # noqa: S603
+    completed = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", f"--junitxml={report}", *NAMES],
         cwd=EXAMPLES,
         env=environment(),
@@ -79,8 +79,7 @@ def test_example_tests_pass(tmp_path: Path) -> None:
     )
 
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    cases = ElementTree.parse(report).iter("testcase")  # noqa: S314
-    classes = (case.attrib["classname"] for case in cases)
+    classes = re.findall(r'<testcase\b[^>]*\bclassname="([^"]+)"', report.read_text(encoding="utf-8"))
     tested = {name.split(".", 1)[0] for name in classes}
     assert set(NAMES) <= tested
 
@@ -99,7 +98,7 @@ def run(
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     extra = env or {}
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, "-m", module, *args],
         cwd=EXAMPLES,
         env=environment(**extra),
@@ -199,7 +198,7 @@ class Running:
         env: dict[str, str] | None = None,
     ) -> None:
         extra = env or {}
-        self.process = subprocess.Popen(  # noqa: S603
+        self.process = subprocess.Popen(
             [sys.executable, "-m", module, *args],
             cwd=EXAMPLES,
             env=environment(**extra),

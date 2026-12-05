@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import sys
 import warnings
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Annotated, Any, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, TypeAlias, TypeVar
 
 import pytest
 from litestar import Controller, Litestar, Router, WebSocket, asgi, get, websocket, websocket_listener
@@ -16,6 +17,7 @@ from litestar.types import Receive, Scope, Send
 
 from nuke_di import DI, Client, ConnectError, Dependencies
 from nuke_di.litestar import ClientPlugin
+from nuke_di.litestar.handlers import _markers
 from nuke_di.litestar.plugin import _LITESTAR
 from tests.integration_contract.check import check
 
@@ -24,12 +26,14 @@ if TYPE_CHECKING:
 
 DependencyT = TypeVar("DependencyT")
 
-if hasattr(litestar_di, "NamedDependency"):
+if TYPE_CHECKING:
+    NamedDependency: TypeAlias = Annotated[DependencyT, Any]
+elif hasattr(litestar_di, "NamedDependency"):
     from litestar.di import NamedDependency
 else:
     from litestar.params import Dependency
 
-    NamedDependency = Annotated[DependencyT, Dependency()]  # type: ignore[misc]
+    NamedDependency = Annotated[DependencyT, Dependency()]
 
 events: list[str] = []
 
@@ -370,14 +374,14 @@ def test_client_under_a_reserved_name_is_refused() -> None:
 
 
 @websocket_listener("/listener")
-async def listener(data: str, users: UserService) -> str:  # noqa: WPS110
+async def listener(data: str, users: UserService) -> str:
     return data
 
 
 class Listener(WebsocketListener):
     path = "/listener-class"
 
-    async def on_receive(self, data: str, users: UserService) -> str:  # noqa: WPS110
+    async def on_receive(self, data: str, users: UserService) -> str:
         return data
 
 
@@ -405,7 +409,7 @@ async def raw(scope: Scope, receive: Receive, send: Send) -> None:
 
 
 @websocket_listener("/echo")
-async def echo(data: str) -> str:  # noqa: WPS110
+async def echo(data: str) -> str:
     return data
 
 
@@ -453,3 +457,11 @@ async def contract_run(app: Litestar, lifespan: bool) -> AsyncIterator[Callable[
 
 async def test_keeps_the_integration_contract() -> None:
     await check(_LITESTAR, contract_app, contract_run)
+
+
+def test_markers_fall_back_when_litestar_di_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "litestar.di", None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        markers = _markers()
+    assert len(markers) == 1

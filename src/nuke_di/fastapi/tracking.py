@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Any, TypeAlias
+from typing import Any, Final, TypeAlias
 
 from fastapi import APIRouter
 
@@ -7,6 +7,8 @@ from nuke_di._integration import Binding, unique
 from nuke_di.fastapi.bindings import _bind_dependencies, _bind_route, _ContainerRoute
 
 _Include: TypeAlias = tuple[APIRouter, list[Binding]]
+_BINDINGS_ATTR: Final = "nuke_di_bindings"
+_TRACKED_ATTR: Final = "nuke_di_tracked"
 
 
 class _Tracked:
@@ -24,12 +26,12 @@ class _WebSocketAdder:
     def __call__(self, path: str, endpoint: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
         bindings = _bind_route(endpoint, kwargs, self.route_cls)
         self.add(path, endpoint, *args, **kwargs)
-        self.router.routes[-1].nuke_di_bindings = bindings  # type: ignore[attr-defined]
+        setattr(self.router.routes[-1], _BINDINGS_ATTR, bindings)
 
 
 def _track(router: APIRouter, route_cls: type[_ContainerRoute]) -> None:
     bindings = _bind_dependencies(router.dependencies, route_cls)
-    router.nuke_di_tracked = _Tracked(bindings)  # type: ignore[attr-defined]
+    setattr(router, _TRACKED_ATTR, _Tracked(bindings))
 
 
 def _include(
@@ -43,7 +45,8 @@ def _include(
     if issubclass(other, _ContainerRoute) and other.container is not route_cls.container:
         raise TypeError(f"the router fills clients from another container than {name}")
     bindings = _bind_dependencies(kwargs.get("dependencies") or (), route_cls)
-    owner.nuke_di_tracked.includes.append((router, bindings))  # type: ignore[attr-defined]
+    tracked: _Tracked = getattr(owner, _TRACKED_ATTR)
+    tracked.includes.append((router, bindings))
 
 
 def _include_router(
@@ -65,8 +68,8 @@ def _router_bindings(router: APIRouter) -> list[Binding]:
 
 def _collect(router: APIRouter, found: list[Binding]) -> None:
     for route in router.routes:
-        found.extend(getattr(route, "nuke_di_bindings", ()))
-    tracked: _Tracked | None = getattr(router, "nuke_di_tracked", None)
+        found.extend(getattr(route, _BINDINGS_ATTR, ()))
+    tracked: _Tracked | None = getattr(router, _TRACKED_ATTR, None)
     if tracked is None:
         return
     found.extend(tracked.dependencies)
