@@ -6,6 +6,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.0.5] - 2026-12-05
+
+### Added
+
+- Add `scripts/no_comments.py` to reject non-directive `#` comments across Python files in `make lint` and CI.
+
+### Changed
+
+- Remove `WPS236` from `src/nuke_di/_container/tree.py` by deriving the resumed parent class from `_resolving[-1]` with a 4-tuple frame, and remove redundant `WPS476`, `B008`, and `S102` ignores in tests.
+- Remove non-directive inline `#` comments across `src/`, `tests/`, `examples/`, `benchmarks/`, and `scripts/` by encoding invariants in structure, naming, types, and docstrings.
+
 ## [3.0.4] - 2026-12-05
 
 ### Changed
@@ -1028,7 +1039,8 @@ First public release, extracted from the `nuke.di` package of the nuke framework
   `logging` module under the `nuke_di` logger.
 - Clients no longer get a per-class `_logger` attribute.
 
-[Unreleased]: https://github.com/troyan-dy/nuke-di/compare/v3.0.4...HEAD
+[Unreleased]: https://github.com/troyan-dy/nuke-di/compare/v3.0.5...HEAD
+[3.0.5]: https://github.com/troyan-dy/nuke-di/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/troyan-dy/nuke-di/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/troyan-dy/nuke-di/compare/v3.0.2...v3.0.3
 [3.0.2]: https://github.com/troyan-dy/nuke-di/compare/v3.0.1...v3.0.2
