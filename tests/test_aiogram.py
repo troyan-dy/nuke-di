@@ -624,18 +624,36 @@ async def test_handler_registered_after_startup_explains() -> None:
             await dp.feed_update(BOT, update("/bill"))
 
 
-@pytest.mark.parametrize("name", ["state", "bot", "event_from_user", "scenes", "callback_answer"])
-async def test_client_under_a_reserved_name_is_refused(name: str) -> None:
-    dp = make_dispatcher(Dependencies())
-    namespace: dict[str, Any] = {}
-    exec(  # noqa: S102, WPS421
-        f"async def handler(message: Message, {name}: UserService) -> None: ...",
-        {"Message": Message, "UserService": UserService},
-        namespace,
-    )
-    dp.message.register(namespace["handler"])
+async def _reserved_state(message: Message, state: UserService) -> None: ...
 
-    with pytest.raises(TypeError, match=rf'Argument "{name}" of handler is UserService, but aiogram passes'):
+
+async def _reserved_bot(message: Message, bot: UserService) -> None: ...
+
+
+async def _reserved_event_from_user(message: Message, event_from_user: UserService) -> None: ...
+
+
+async def _reserved_scenes(message: Message, scenes: UserService) -> None: ...
+
+
+async def _reserved_callback_answer(message: Message, callback_answer: UserService) -> None: ...
+
+
+@pytest.mark.parametrize(
+    ("name", "handler"),
+    [
+        ("state", _reserved_state),
+        ("bot", _reserved_bot),
+        ("event_from_user", _reserved_event_from_user),
+        ("scenes", _reserved_scenes),
+        ("callback_answer", _reserved_callback_answer),
+    ],
+)
+async def test_client_under_a_reserved_name_is_refused(name: str, handler: Callable[..., Any]) -> None:
+    dp = make_dispatcher(Dependencies())
+    dp.message.register(handler)
+
+    with pytest.raises(TypeError, match=rf'Argument "{name}" of {handler.__name__} is UserService, but aiogram passes'):
         await dp.emit_startup(bot=BOT)
     assert events == []
 

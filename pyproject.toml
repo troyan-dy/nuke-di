@@ -141,8 +141,8 @@ external = ["WPS"]
 "benchmarks/**" = ["S101"]
 
 [tool.ruff.lint.flake8-bugbear]
-# FastMCP reads its markers from the defaults of a function's parameters only
-extend-immutable-calls = ["fastmcp.dependencies.Depends"]
+# FastMCP and taskiq read their dependency markers from parameter defaults
+extend-immutable-calls = ["fastmcp.dependencies.Depends", "taskiq.TaskiqDepends"]
 
 [tool.mypy]
 files = ["src", "tests", "scripts", "benchmarks", "examples"]

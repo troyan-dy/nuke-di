@@ -227,7 +227,7 @@ async def test_task_parameters_are_still_parsed() -> None:
     assert events[1] == "Hello, user-4!"
 
 
-async def report_typed(user_id: int, users: UserService = TaskiqDepends()) -> str:  # noqa: B008, WPS404
+async def report_typed(user_id: int, users: UserService = TaskiqDepends()) -> str:  # noqa: WPS404
     return await users.greet(user_id)
 
 
@@ -298,7 +298,7 @@ async def audit_auth(auth: Annotated[Auth, TaskiqDepends()]) -> None: ...
 async def audit_users(users: Annotated[UserService, TaskiqDepends()]) -> None: ...
 
 
-async def audit_nested(user: Annotated[str, TaskiqDepends(current_user)], auth: Auth = TaskiqDepends()) -> None:  # noqa: B008, WPS404
+async def audit_nested(user: Annotated[str, TaskiqDepends(current_user)], auth: Auth = TaskiqDepends()) -> None:  # noqa: WPS404
     ...
 
 

@@ -40,7 +40,7 @@ async def check(
         _events.clear()
         try:
             # The cases share their clients, so they run one at a time
-            await _run_case(case, framework, make_app, run)  # noqa: WPS476
+            await _run_case(case, framework, make_app, run)
         except Exception as exc:
             name = case.__name__.lstrip("_")
             exc.add_note(f"{framework.name} integration, case {name}: {case.__doc__}")

@@ -26,7 +26,6 @@ _ClientArgument: TypeAlias = tuple[str, type[Client]]
 # dependency fills. A plain tuple, for speed: on 3.14 a NamedTuple cost a chain 10-13% per client and methods that
 # open and close a frame 8-10%, measured.
 Frame: TypeAlias = tuple[
-    type[Client],
     dict[str, type[Client]],
     dict[str, Client],
     Iterator[_ClientArgument],
@@ -70,7 +69,7 @@ def resolve_tree(container: "Dependencies", client_class: type[Client]) -> Clien
                 entry = container._clients.get(dependency)
                 if entry is None:
                     # Before the arguments after it, which is the order of a recursion
-                    waiting.append((client_class, arguments, init, pending, key))
+                    waiting.append((arguments, init, pending, key))
                     client_class = dependency
                     break
                 init[key] = entry.client
@@ -89,7 +88,8 @@ def resolve_tree(container: "Dependencies", client_class: type[Client]) -> Clien
 
                 if waiting:
                     # The consumer resumes at its next argument
-                    client_class, arguments, init, pending, parent_key = waiting.pop()
+                    arguments, init, pending, parent_key = waiting.pop()
+                    client_class = resolving[-1]
                     init[parent_key] = inst
                     continue
                 return inst
