@@ -53,16 +53,10 @@ class Dependencies:  # noqa: WPS214
     _clients: dict[ClientClass, Registration] = field(default_factory=dict, init=False)
     _state: _Lifecycle | None = field(default=None, init=False)
     _binding_lifetime: BindingLifetime = field(default_factory=BindingLifetime, init=False)
-    # Replacements of open override blocks, outermost first. They survive a flush.
     _overrides: list[_Override] = field(default_factory=list, init=False)
-    # Clients being resolved right now, the open frames of `resolve_tree()`, outermost first: finds cycles and names
-    # the path in errors
     _resolving: list[type[Client]] = field(default_factory=list, init=False)
-    # The same classes, for the cycle check: the list would be scanned once per client, as long as the depth
     _resolving_set: set[type[Client]] = field(default_factory=set, init=False)
-    # The function `inject()` is resolving for, named first in the path but never part of a cycle
     _injecting: Callable[..., Any] | None = field(default=None, init=False)
-    # Serializes the methods that build or drop clients across threads; reentrant, a client's `__init__` may resolve
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False)
 
     def __repr__(self) -> str:
@@ -107,13 +101,16 @@ class Dependencies:  # noqa: WPS214
         await disconnect_all(self)
 
     def resolve(self, client_class: type[ClientT]) -> ClientT:
-        """Return a registered client. Only an idle container can build a missing client."""
+        """
+        Return a registered client. Only an idle container can build a missing client.
+
+        Reads lifecycle state before the cache lookup so a lookup started during teardown is refused while a
+        concurrent reset can only swap in fresh registrations.
+        """
         state = self._state
         if state == "disconnecting":
             raise resolve_refused(client_class, state)
 
-        # Read the lifecycle before looking up the cache. An overlapping reset can only replace the cache
-        # with fresh registrations. A lookup that starts during teardown is refused above.
         try:
             entry = self._clients.get(client_class)
         except TypeError:
@@ -140,9 +137,6 @@ class Dependencies:  # noqa: WPS214
         with self._lock:
             return inject_function(self, func)
 
-    # Typed like `unittest.mock.create_autospec`: an autospec mock is `Any`, so a test reaches its
-    # `return_value` and `assert_awaited_once_with` under a strict type checker; a Replacement of your own
-    # keeps its type
     @overload
     def mock(self, client_class: type[ClientT], new: None = None) -> Any: ...
 
@@ -152,6 +146,9 @@ class Dependencies:  # noqa: WPS214
     def mock(self, client_class: type[ClientT], new: ClientT | None = None) -> Any:
         """
         Register a Replacement for `client_class`, an autospec mock by default; `flush()` drops it.
+
+        An autospec mock returns `Any` so strict type checkers allow mock attributes; a custom Replacement
+        preserves its static type.
         """
         if not isclient(client_class):
             raise not_a_client(client_class)
@@ -178,7 +175,6 @@ class Dependencies:  # noqa: WPS214
         The container must have no resolved clients on entry and is flushed on exit,
         so nothing resolved with the Replacement outlives the block.
         """
-        # The lock covers the registration only: the block runs the caller's code, which resolves on its own
         with self._lock:
             name = check_overridable(self, client_class)
             replacement = self.mock(client_class, new)
@@ -187,7 +183,6 @@ class Dependencies:  # noqa: WPS214
         try:
             yield replacement
         except BaseException:
-            # The exception of the block matters more than the state of the container
             close_override(self, entry)
             raise
 
@@ -205,7 +200,7 @@ class Dependencies:  # noqa: WPS214
         return {key: entry.client for key, entry in entries if entry.dependencies is not None}
 
     def _settings(self) -> DependenciesSettings:
-        # Called under the lock when reserving the lifecycle. A failed read leaves settings unset.
+        """Load default settings lazily under the container lock; a failed read leaves `settings` unset."""
         if self.settings is None:
             self.settings = DependenciesSettings()
         return self.settings

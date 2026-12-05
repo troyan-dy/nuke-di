@@ -19,18 +19,17 @@ __all__ = ("setup",)
 def _noop() -> None: ...  # pragma: no cover
 
 
+_FASTSTREAM_DEPENDS_TYPE = type(Depends(_noop))
+
 _FASTSTREAM = DependsFramework(
     name="FastStream",
-    # FastStream takes `Depends` from fast-depends, whose marker class moved between its versions
-    depends=type(Depends(_noop)),
+    depends=_FASTSTREAM_DEPENDS_TYPE,
     make_depends=Depends,
     not_started=(
         "{client} was not started with the app: declare its subscriber on a broker of the app before the app "
         "starts, or on a router included into that broker"
     ),
     not_connected="{client} is not connected: start the app with its lifespan, e.g. `async with TestApp(app)`",
-    # FastStream builds a subscriber on every start, and FastStream 0.6 under a test broker before the app's
-    # lifespan runs: the signature must not change from one app to the next
     per_container=False,
 )
 
@@ -40,7 +39,6 @@ def setup(app: FastStream | AsgiFastStream, container: Dependencies = DI) -> Non
     Fill client arguments of the subscribers of `app`'s brokers, and run `container` with the app: connect
     it before the brokers start, disconnect it after they stop.
     """
-    # Outside the app's own lifespan, which FastStream enters before the startup hooks and the brokers
     app.lifespan_context = wrap_lifespan(app.lifespan_context, container, lambda: _app_bindings(app, container))
     for broker in app.brokers:
         _rewrite_on_build(broker, container)
@@ -62,12 +60,12 @@ class _Rewrite:
 
 
 def _rewrite_on_build(broker: Any, container: Dependencies) -> None:
+    """Attach one `_Rewrite` decorator per broker, updating its target container on repeated setup calls."""
     config = broker.config.fd_config
     rewrite = next((decorator for decorator in config.call_decorators if isinstance(decorator, _Rewrite)), None)
     if rewrite is None:
         config.call_decorators = (*config.call_decorators, _Rewrite(container))
     else:
-        # The container of the latest app set up on the broker, so a module-level broker keeps only one
         rewrite.container = container
 
 
@@ -80,9 +78,8 @@ def _app_bindings(app: FastStream | AsgiFastStream, container: Dependencies) -> 
 
 
 def _subscriber_bindings(subscriber: Any, container: Dependencies) -> Iterator[Binding]:
-    # The dependencies of the broker and of the routers on the way
-    outer = getattr(subscriber, "_outer_config", None)
-    for depends in getattr(outer, "broker_dependencies", ()):
+    outer_config = getattr(subscriber, "_outer_config", None)
+    for depends in getattr(outer_config, "broker_dependencies", ()):
         yield from bind(depends.dependency, container, _FASTSTREAM)
     for call in subscriber.calls:
         yield from bind(_declared(call.handler), container, _FASTSTREAM)
@@ -92,9 +89,7 @@ def _subscriber_bindings(subscriber: Any, container: Dependencies) -> Iterator[B
 
 def _declared(handler: Any) -> Callable[..., Any]:
     """
-    The function a subscriber was declared with.
+    The function a subscriber was declared with (`_declared_call` on FastStream 0.7+, `_original_call` on 0.6).
     """
-    # FastStream 0.7 keeps it apart from the function composed on start; 0.6 keeps only `_original_call`,
-    # which is the declared function for an `async def`
-    declared = getattr(handler, "_declared_call", None)
-    return handler._original_call if declared is None else declared  # type: ignore[no-any-return]
+    declared_call = getattr(handler, "_declared_call", None)
+    return handler._original_call if declared_call is None else declared_call  # type: ignore[no-any-return]

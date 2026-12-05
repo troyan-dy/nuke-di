@@ -23,9 +23,6 @@ from nuke_di.naming import sname
 
 __all__ = ("setup",)
 
-# The SDK fills a parameter annotated `Annotated[T, Resolve(fn)]` by calling `fn`, and leaves it out of the
-# tool's input schema. A `DependsFramework` only so that `check()` runs its case of a resolver that takes a
-# client; `bind()` does not apply, see `_Annotator`
 _MCP = DependsFramework(
     name="MCP",
     depends=Resolve,
@@ -34,8 +31,7 @@ _MCP = DependsFramework(
     not_connected="{client} is not connected: run the server with its lifespan, e.g. `async with Client(server)`",
 )
 
-# A function's annotations as they were, entry by entry: (function, name, annotation)
-_Saved = list[tuple[Any, str, Any]]
+_SavedAnnotation = tuple[Any, str, Any]
 
 
 def setup(server: MCPServer, container: Dependencies = DI) -> None:
@@ -44,8 +40,6 @@ def setup(server: MCPServer, container: Dependencies = DI) -> None:
     connect it when the server's lifespan starts, disconnect it when the lifespan ends.
     """
     bindings: list[Binding] = []
-    # The lifespan every transport and the in-memory `Client` enter; the server's own lifespan runs inside, so
-    # it can use the clients
     lowlevel = server._lowlevel_server
     lowlevel.lifespan = wrap_lifespan(lowlevel.lifespan, container, lambda: unique(bindings))
     server.add_tool = _AddTool(server.add_tool, container, bindings)  # type: ignore[method-assign]
@@ -91,7 +85,7 @@ class _Annotator:
     def __init__(self, container: Dependencies) -> None:
         self.container = container
         self.found: list[Binding] = []
-        self.saved: _Saved = []
+        self.saved: list[_SavedAnnotation] = []
         self.seen: set[int] = set()
 
     def __enter__(self) -> "_Annotator":
@@ -103,20 +97,19 @@ class _Annotator:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        # In place, entry by entry: assigning `__annotations__` would drop `__annotate__` on Python 3.14
+        """Restore annotations in place so Python 3.14 preserves `__annotate__`."""
         for function, name, annotation in reversed(self.saved):
             function.__annotations__[name] = annotation
 
     def annotate(self, call: Callable[..., Any]) -> None:
+        """Temporarily wrap client hints with `Resolve`, leaving resolver cycles and NameErrors to the SDK."""
         function = _annotated_function(call)
         if function is None or id(function) in self.seen:
-            # A cycle of resolvers is the SDK's to report
             return
         self.seen.add(id(function))
         try:
             hints = get_type_hints(function, include_extras=True)
         except NameError:
-            # E.g. a name imported under TYPE_CHECKING: the SDK reports what it cannot evaluate itself
             return
         for name in inspect.signature(call).parameters:
             self._annotate_argument(function, name, hints.get(name))
@@ -124,7 +117,6 @@ class _Annotator:
     def _annotate_argument(self, function: Any, name: str, hint: Any) -> None:
         resolver = _resolver(hint)
         if resolver is not None:
-            # `Annotated[Reader, Resolve(current_reader)]`: a resolver takes clients too
             self.annotate(resolver)
             return
         client = client_of(hint)
@@ -141,16 +133,14 @@ def _annotated_function(call: Callable[..., Any]) -> Any:
     The function whose annotations the SDK reads for `call`, or `None` when there is none to annotate.
     """
     if inspect.ismethod(call):
-        # A bound method keeps its annotations on its function
         return call.__func__
     if inspect.isfunction(call):
         return call
     if isinstance(call, functools.partial):
         _refuse_partial(call)
         return None
-    # A callable object: the SDK reads the annotations of its class's `__call__`
-    method = type(call).__call__
-    return method if inspect.isfunction(method) else None
+    call_method = type(call).__call__
+    return call_method if inspect.isfunction(call_method) else None
 
 
 def _refuse_partial(call: functools.partial[Any]) -> None:

@@ -25,23 +25,21 @@ ReturnT = TypeVar("ReturnT")
 
 def resolve_locked(container: "Dependencies", client_class: type[ClientT]) -> ClientT:
     """
-    Build `client_class` with the lock held: the caller holds it for the whole tree.
+    Build `client_class` with the lock held for the whole tree.
+
+    Rechecks the cache after acquiring the lock and unwinds only frames opened by this call so reentrant
+    resolution from an `__init__` preserves outer frames.
     """
-    # Checked again under the lock: another thread may have built it while this one waited
     entry = container._clients.get(client_class)
     if entry is not None and container._state != "disconnecting":
         return cast(ClientT, entry.client)
     if container.connected:
         raise hints.resolve_refused(client_class, container._state)
 
-    # Not always 0: a client's `__init__` that resolves on its own runs inside its consumer's frame, and only the
-    # frames opened from here are this call's to close
     opened = len(container._resolving)
     try:
         return cast(ClientT, resolve_tree(container, client_class))
     except BaseException:
-        # The frames a failure leaves open are off the path, as a recursion's `finally` would leave them: the next
-        # resolve sees no stale cycle and names a path of its own. In place: the open frames hold the same list.
         resolving = container._resolving
         while len(resolving) > opened:
             container._resolving_set.discard(resolving.pop())
@@ -69,7 +67,7 @@ def _resolve_arguments(
     func: Callable[..., Any],
     arguments: dict[str, type[Client]],
 ) -> dict[str, Client]:
-    # A client may inject() on its own while this one resolves, so the outer root is restored after it
+    """Resolve client arguments for `func`, saving and restoring any outer `_injecting` root."""
     outer = container._injecting
     container._injecting = func
     signature: dict[str, Client] = {}

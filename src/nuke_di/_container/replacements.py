@@ -12,7 +12,6 @@ from nuke_di.types import Client
 if TYPE_CHECKING:
     from nuke_di.core import Dependencies
 
-# The class a Replacement stands in for, and the Replacement
 _Replacement: TypeAlias = tuple[type[Client], Client]
 
 
@@ -57,9 +56,9 @@ def check_overridable(container: "Dependencies", client_class: type[Client]) -> 
 
 
 def close_override(container: "Dependencies", entry: _Replacement) -> None:
+    """Drop the override entry and flush if idle; a connected container flushes on disconnect."""
     with container._lock:
         container._overrides = [other for other in container._overrides if other is not entry]
-        # A connected container is flushed by its disconnect()
         if not container.connected:
             container.flush()
 
@@ -84,10 +83,8 @@ def register_replacement(
 
 def autospec(client_class: type[Client]) -> Any:
     """
-    An autospec mock of an instance of `client_class`.
+    An instance-level autospec mock of `client_class`, importing `unittest.mock` lazily to avoid startup cost.
     """
-    # unittest costs every process a few milliseconds at import, and only tests mock
     from unittest.mock import create_autospec
 
-    # A Replacement stands in for an instance: calling it is a TypeError, not another mock
     return create_autospec(client_class, instance=True)

@@ -11,21 +11,20 @@ from nuke_di.errors import InvalidSignatureError
 from nuke_di.naming import qualname
 from nuke_di.types import Client, isclient
 
-# The origins of `X | Y` and of `Union[X, Y]`
-_UNIONS: Final = frozenset((Union, UnionType))
+_UNION_ORIGINS: Final = frozenset((Union, UnionType))
 
 
 def type_name(hint: Any) -> str:
     """
     A type hint as written in code: `int`, `list[int]`, `Database | int`, without module prefixes.
+
+    Identity checks handle unhashable hints (such as `resolve({})`) and lists format `Callable` parameter lists.
     """
-    # Compared by identity: a hint may be unhashable, `resolve({})`
     if hint is NoneType:
         return "None"
     if hint is Ellipsis:
         return "..."
     if isinstance(hint, list):
-        # The parameters of a Callable
         listed = ", ".join(map(type_name, hint))
         return f"[{listed}]"
     return _parameterized_name(hint)
@@ -33,7 +32,7 @@ def type_name(hint: Any) -> str:
 
 def _parameterized_name(hint: Any) -> str:
     origin = get_origin(hint)
-    if origin in _UNIONS:
+    if origin in _UNION_ORIGINS:
         return " | ".join(map(type_name, get_args(hint)))
     if origin is not None:
         arguments = ", ".join(map(type_name, get_args(hint))) or "()"
@@ -44,7 +43,7 @@ def _parameterized_name(hint: Any) -> str:
 
 
 def optional_client(hint: Any) -> type[Client] | None:
-    if get_origin(hint) not in _UNIONS:
+    if get_origin(hint) not in _UNION_ORIGINS:
         return None
     members = get_args(hint)
     clients = [member for member in members if isclient(member)]
@@ -56,7 +55,7 @@ def not_a_client(client_class: Any) -> InvalidSignatureError:
 
 
 def resolve_refused(client_class: Any, state: str | None) -> RuntimeError:
-    # `type_name`, not `qualname`: `client_class` may be no class at all
+    """Build a refusal error for `resolve(client_class)` even when `client_class` is not a class."""
     call = f"resolve({type_name(client_class)})"
     if state == "disconnecting":
         return RuntimeError(f"{call}: the container is disconnecting")

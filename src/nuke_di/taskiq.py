@@ -18,10 +18,11 @@ from nuke_di.core import DI, Dependencies
 __all__ = ("setup",)
 
 
+_TASKIQ_DEPENDS_TYPE: type[Any] = type(TaskiqDepends())
+
 _TASKIQ = DependsFramework(
     name="taskiq",
-    # The marker of taskiq-dependencies, which taskiq re-exports as TaskiqDepends
-    depends=type(TaskiqDepends()),
+    depends=_TASKIQ_DEPENDS_TYPE,
     make_depends=TaskiqDepends,
     not_started=(
         "{client} was not started with the worker: register its task on the broker, or import the module that "
@@ -31,9 +32,6 @@ _TASKIQ = DependsFramework(
         "{client} is not connected: the clients connect when the worker starts; run tasks with `taskiq worker`, "
         "or start an InMemoryBroker with `await broker.startup()` before kicking them"
     ),
-    # A worker reads the signatures of its tasks once, when it builds its receiver before it starts; an
-    # InMemoryBroker reads a task's on its first run, which may come while another broker runs the same function:
-    # the signature must not change from one container to the next
     per_container=False,
 )
 
@@ -47,17 +45,13 @@ def setup(broker: AsyncBroker, container: Dependencies = DI) -> None:
     if getattr(broker, "__nuke_di__", False):
         raise TypeError("setup() was already called for this broker")
     tasks = broker.get_all_tasks()
-    # The tasks declared so far, shared tasks included; a worker reads their signatures before it starts
     for task in tasks.values():
         _rewrite(task.original_func, container)
     receiver = getattr(broker, "receiver", None)
     if receiver is not None:
-        # An InMemoryBroker builds its receiver when it is made, which reads the shared tasks there were then;
-        # forgotten, they are read again, rewritten, on their first run
         receiver.known_tasks.difference_update(tasks)
     broker.task = _Task(broker.task, container)  # type: ignore[method-assign]
     worker = _Worker(broker, container)
-    # First, so the startup handlers registered before setup() see the clients too
     broker.event_handlers[TaskiqEvents.WORKER_STARTUP].insert(0, worker.startup)
     broker.shutdown = worker  # type: ignore[method-assign]
     broker.__nuke_di__ = True  # type: ignore[attr-defined]
@@ -79,7 +73,6 @@ def _refuse_client_classes(call: Any, seen: set[int]) -> None:
     try:
         hints, arguments = _read(call)
     except (NameError, TypeError, ValueError):
-        # Left to bind() and taskiq, which report what they cannot read
         return
     for argument in arguments:
         hint = hints.get(argument.name, argument.annotation)
@@ -114,7 +107,6 @@ def _dependency_of(argument: inspect.Parameter, hint: Any) -> Any:
     if isinstance(argument.default, _TASKIQ.depends):
         marker = argument.default
     elif get_origin(hint) is Annotated:
-        # taskiq-dependencies reads the last of the markers
         marker = _first_marker(reversed(get_args(hint)[1:]), _TASKIQ.depends)
     dependency = None if marker is None else (marker.dependency or _hint_class(hint))
     return dependency if inspect.isclass(dependency) or inspect.isfunction(dependency) else None
@@ -132,7 +124,6 @@ class _Task:
 
     def __call__(self, task_name: Any = None, **labels: Any) -> Any:
         if callable(task_name):
-            # `@broker.task` without parentheses
             _rewrite(task_name, self.container)
             return self.original(task_name, **labels)
         register = self.original(task_name, **labels)
@@ -167,8 +158,6 @@ class _Worker:
 
     async def startup(self, state: TaskiqState) -> None:
         stack = AsyncExitStack()
-        # A failed start raises out of broker.startup(), which fails the worker; so does a second start before a
-        # shutdown, since the container is connected already
         await stack.enter_async_context(running(self.container, self._bindings()))
         self.stack = stack
 
@@ -180,9 +169,9 @@ class _Worker:
         return unique(binding for task in tasks for binding in _rewrite(task.original_func, self.container))
 
     async def _drain(self) -> None:
+        """Wait for background tasks on an InMemoryBroker before running `broker.shutdown()`."""
         wait_all = getattr(self.broker, "wait_all", None)
         if self.stack is not None and wait_all is not None:
-            # An InMemoryBroker runs a kicked task in the background, and its shutdown does not wait for it
             await wait_all()
         await self.shutdown()
 

@@ -34,7 +34,7 @@ def path(container: "Dependencies", *more: type[Client]) -> str:
 
 
 def path_suffix(container: "Dependencies", *more: type[Client]) -> str:
-    # A root alone is no path: `more` is the client that left `_resolving` before it was built
+    """Format the resolution chain suffix when resolving through a consumer or injected callable."""
     if container._injecting is None and not container._resolving:
         return ""
     return f" (resolving {path(container, *more)})"
@@ -78,11 +78,11 @@ def init_error(
     exc: Exception,
 ) -> InitializeDependencyError:
     """
-    The error of an `__init__` that raised `exc`, logged with the path that led to it.
+    The error of an `__init__` that raised `exc`, logged with the resolution path ahead of the cause.
+
+    `client_class` already left `_resolving` before `__init__` ran, so it is appended explicitly here.
     """
-    # `client_class` left the path when its arguments were resolved, so it is named at the end of it here
     name = names(container, client_class)[client_class]
-    # The path before the cause: a cause such as a pydantic error spans lines
     suffix = path_suffix(container, client_class)
     where = f"{name}.__init__ raised {type(exc).__name__}{suffix}"
     logger.exception("%s: %s", where, exc, extra=fields(client=name))

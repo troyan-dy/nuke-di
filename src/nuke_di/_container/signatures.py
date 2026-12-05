@@ -24,16 +24,14 @@ def client_arguments(
     """
     The arguments of `client_class.__init__` to fill with clients; fail on any other required argument.
 
-    Read once per class in the process: the result depends on `__init__` alone, so it is kept on the class
-    beside the `__init__` it was read from, and read again when the class gets another `__init__`.
+    Caches successful reads on the class beside the `__init__` function so subclasses inheriting `__init__`
+    share the entry while subclasses overriding `__init__` compute their own. Skips caching when a custom
+    metaclass forbids attribute assignment.
     """
     init = client_class.__init__
     if init is object.__init__:
-        # `inspect.signature` parses the text signature of a slot wrapper on every call
         return {}
 
-    # A subclass that inherits `__init__` finds its base class's entry and shares it; one that redefines
-    # `__init__` fails the check below and stores its own
     entry: tuple[Callable[..., Any], dict[str, type[Client]]] | None = getattr(
         client_class, "__nuke_di_arguments__", None
     )
@@ -45,11 +43,9 @@ def client_arguments(
     except NameError as exc:
         raise _init_hints_error(container, client_class, exc) from exc
     arguments = _read_arguments(container, client_class, init, hints)
-    # Only a success is kept: a type hint that fails to evaluate must fail on the next resolve too
     try:
         client_class.__nuke_di_arguments__ = (init, arguments)  # type: ignore[attr-defined]
     except AttributeError:
-        # A metaclass that forbids setting attributes: the class is read again on the next resolve
         return arguments
     return arguments
 
@@ -71,13 +67,12 @@ def _injected_hints(
     func: Callable[..., Any],
     arguments: list[Argument],
 ) -> dict[str, Any]:
+    """Evaluate type hints for `func`, merging class annotations and `__init__` hints for classes."""
     hints = get_type_hints(func)
     if inspect.isclass(func):
-        # Callable classes may declare extra client keywords as class annotations.
         names = {argument.name for argument in arguments}
         extra = (name for name in hints if name not in names)
         arguments.extend(Argument(name, False, False) for name in extra)
-        # Actual constructor parameters use their evaluated annotations.
         hints.update(get_type_hints(func.__init__))
     return hints
 
@@ -118,7 +113,6 @@ def _read_arguments(
     clients: dict[str, type[Client]] = {}
     for argument in init_arguments(init):
         hint: Any = hints.get(argument.name)
-        # The common case first, without a call: a client passed by keyword
         if isclient(hint) and not argument.positional_only:
             clients[argument.name] = hint
             continue

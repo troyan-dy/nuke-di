@@ -8,8 +8,9 @@ ClientClass: TypeAlias = type[Client]
 
 
 class Registration(NamedTuple):
+    """A resolved client and its declared dependencies (`()` for none, `None` for a Replacement)."""
+
     client: Client
-    # An empty tuple is a real client with no dependencies. None denotes a replacement.
     dependencies: tuple[ClientClass, ...] | None
 
 

@@ -40,22 +40,23 @@ class Disconnect:
         self._to_disconnect = to_disconnect
         self._timeout: float = 0
         self._budget: float = 0
-        # Clients whose disconnect() ended, for the progress in the records
         self._disconnected = 0
-        # Clients whose turn came after the deadline, in disconnect order
         self._skipped: list[str] = []
         self._total = 0
         self._deadline: float = 0
         self._names: dict[type, str] = {}
 
     async def run(self) -> None:
+        """
+        Disconnect each client once its consumers have finished, logging and absorbing client failures.
+
+        Only cancellation of `disconnect()` itself aborts the teardown early.
+        """
         clients = self._snapshot()
         self._total = len(clients)
         self._deadline = asyncio.get_running_loop().time() + self._budget
         consumers = consumers_of(dependencies_among(self._container, clients))
 
-        # A client disconnects once its consumers have, however their disconnect() ended. Only a cancellation of
-        # disconnect() itself ends it early: `client()` logs and swallows what a client raises
         try:
             await in_dependency_order(clients, consumers, self.client, self._cancellation.prior_requests)
         except BaseException:
@@ -83,7 +84,6 @@ class Disconnect:
         try:
             await within(min(remaining, self._timeout), client.disconnect())
         except asyncio.CancelledError:
-            # A client may raise its own CancelledError. The clients it uses still need to disconnect.
             if self._cancellation.group_is_cancelling():
                 raise
             logger.exception("%s.disconnect() raised CancelledError", name, extra=client_fields(name))
@@ -146,7 +146,7 @@ class Disconnect:
             )
 
     def _end(self) -> None:
-        # A cancellation after the deadline still reports the clients it skipped
+        """Report clients skipped after the deadline and reset the container even if cancelled."""
         if self._skipped:
             logger.error(
                 "Skipped disconnecting %s after DISCONNECT_DEADLINE_SECONDS (%gs): %s",
@@ -155,7 +155,6 @@ class Disconnect:
                 ", ".join(self._skipped),
                 extra=fields(),
             )
-        # Cancelled or not, the container keeps no half-disconnected client for the next connect() to reuse
         self._container._reset()
 
 

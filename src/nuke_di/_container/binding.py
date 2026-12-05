@@ -75,6 +75,7 @@ async def _call_async_generator(
     *args: Any,
     **kwargs: Any,
 ) -> AsyncGenerator[Any, Any]:
+    """Forward the async-generator protocol (`asend`, `athrow`, `aclose`), as Python has no async `yield from`."""
     async with aclosing(_call(bound, lifetime, *args, **kwargs)) as generator:
         next_value: Awaitable[Any] = anext(generator)
         while True:
@@ -82,7 +83,6 @@ async def _call_async_generator(
                 yielded = await next_value
             except StopAsyncIteration:
                 return
-            # Async generators have no yield from. Forward the generator protocol.
             try:
                 sent = yield yielded
             except GeneratorExit:

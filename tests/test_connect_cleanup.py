@@ -414,12 +414,10 @@ async def test_new_cancellation_at_rollback_checkpoint(monkeypatch: pytest.Monke
     async def cancel_at_checkpoint(
         controller: Connect,
         error: BaseException,
-        parent: asyncio.Task[object] | None,
-        prior_cancels: int,
     ) -> None:
         cancels_before_checkpoint.append(task.cancelling())
         asyncio.get_running_loop().call_soon(task.cancel, "stop rollback")
-        await rollback(controller, error, parent, prior_cancels)
+        await rollback(controller, error)
 
     monkeypatch.setattr(Connect, "_rollback", cancel_at_checkpoint)
     task = asyncio.create_task(connect())

@@ -44,12 +44,12 @@ class Connect:
         self._container = container
         self._cancellation = LifecycleCancellation()
         self._timeout: float = 0
-        # Clients whose connect() finished, so a failure knows what to roll back
         self._connected: dict[type[Client], Client] = {}
         self._total = 0
         self._names: dict[type, str] = {}
 
     async def run(self) -> None:
+        """Connect all clients or roll back, raising unwrapped client errors outside TaskGroup's handler."""
         clients = self._snapshot()
         self._total = len(clients)
         prior_cancels = self._cancellation.prior_requests
@@ -57,7 +57,7 @@ class Connect:
         try:
             duration = await self._connect(clients, prior_cancels)
         except BaseException as exc:
-            await self._rollback(exc, self._cancellation.task, prior_cancels)
+            await self._rollback(exc)
             error = _startup_error(exc)
             if error is None:
                 raise
@@ -68,7 +68,6 @@ class Connect:
                 _log_summary(self._total, duration)
             return
 
-        # Preserve the client's own exception context after leaving TaskGroup's exception handler.
         raise error
 
     async def client(self, key: type[Client], client: Client) -> None:
@@ -116,45 +115,23 @@ class Connect:
 
     async def _connect(self, clients: dict[type[Client], Client], prior_cancels: int) -> float:
         started = time.perf_counter()
-        # A client connects once its dependencies have. The first failure cancels clients still connecting or waiting.
         dependencies = dependencies_among(self._container, clients)
         await in_dependency_order(clients, dependencies, self.client, prior_cancels)
         return time.perf_counter() - started
 
-    async def _rollback(
-        self,
-        error: BaseException,
-        task: asyncio.Task[object] | None,
-        prior_cancels: int,
-    ) -> None:
-        cancellation = None
-        cancels = 0 if task is None else task.cancelling()
-        if isinstance(error, BaseExceptionGroup) and task is not None and cancels:
-            # TaskGroup can reissue cancellation when it raises a group. Take it before disconnecting so a
-            # request from startup cannot stop the rollback at its first await.
-            try:
-                await asyncio.sleep(0)
-            except asyncio.CancelledError as exc:
-                if task.cancelling() > cancels:
-                    # A new request arrived during the checkpoint. Let it cancel the rollback itself.
-                    task.uncancel()
-                    task.cancel(*exc.args)
-                else:
-                    cancellation = exc
+    async def _rollback(self, error: BaseException) -> None:
+        deferred_cancellation = await self._cancellation.absorb_startup_cancellation(error)
         logger.debug("Connect failed, disconnecting %d connected clients", len(self._connected), extra=fields())
         await Disconnect(self._container, self._connected).run()
-        if cancellation is not None and task is not None and task.cancelling() > prior_cancels:
-            # Report the failure first, then deliver the new cancellation on the caller's next await.
-            task.uncancel()
-            task.cancel(*cancellation.args)
+        self._cancellation.requeue(deferred_cancellation)
 
     def _snapshot(self) -> dict[type[Client], Client]:
+        """Validate state and settings before reserving the lifecycle so invalid settings leave the container idle."""
         container = self._container
         with container._lock:
             if container.connected:
                 raise already_connected("connect()")
 
-            # Read settings before starting so invalid configuration leaves the registry idle.
             self._timeout = container._settings().connect_timeout
             self._names = names(container)
             clients = container._lifecycle_clients()
@@ -162,7 +139,6 @@ class Connect:
             return clients
 
     def _failure(self, name: str, duration: float, exc: BaseException) -> Exception | None:
-        # A self-cancelled client must fail the group, or its consumers wait forever.
         if isinstance(exc, asyncio.CancelledError) and self._cancellation.group_is_cancelling():
             return None
         raised = f"{name}.connect() raised {described(exc)}"
@@ -187,15 +163,16 @@ def _timeout_failure(name: str, duration: float, timeout: float) -> ConnectTimeo
 
 
 def _startup_error(exc: BaseException) -> BaseException | None:
+    """
+    Prefer an existing startup error or interrupt over newly wrapped client failures, then return the first failure.
+    """
     if not isinstance(exc, BaseExceptionGroup):
         return None
-    # Preserve an existing startup error or interrupt ahead of a newly wrapped client failure.
     for failure in exc.exceptions:
         if isinstance(failure, _ClientStartupError):
             return failure.error
     first = exc.exceptions[0]
     if isinstance(exc, ExceptionGroup) and isinstance(first, ConnectError):
-        # Every failure is logged already, the first one stops the application
         return first
     return None
 

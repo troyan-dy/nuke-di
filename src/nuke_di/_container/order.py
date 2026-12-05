@@ -12,8 +12,7 @@ from nuke_di.types import Client
 if TYPE_CHECKING:
     from nuke_di.core import Dependencies
 
-# The step of one client, run once the clients it waits for are done
-_Step: TypeAlias = Callable[[ClientClass, Client], Coroutine[Any, Any, None]]
+_ClientStep: TypeAlias = Callable[[ClientClass, Client], Coroutine[Any, Any, None]]
 
 
 class LifecycleCancellation:
@@ -24,23 +23,50 @@ class LifecycleCancellation:
         self.prior_requests = 0 if self.task is None else self.task.cancelling()
 
     def group_is_cancelling(self) -> bool:
-        # TaskGroup cancels the owner on a sibling failure too. Requests already handled by the owner do not count.
+        """True when the owning task gained a new cancellation request since the lifecycle started."""
         return self.task is None or self.task.cancelling() > self.prior_requests
+
+    async def absorb_startup_cancellation(self, error: BaseException) -> asyncio.CancelledError | None:
+        """
+        Consume a TaskGroup-reissued cancellation before rollback so startup cancellation cannot abort disconnect.
+
+        If a newer cancellation arrives during the checkpoint, requeue it so it interrupts rollback itself.
+        """
+        task = self.task
+        cancels = 0 if task is None else task.cancelling()
+        cancellation: asyncio.CancelledError | None = None
+        if isinstance(error, BaseExceptionGroup) and task is not None and cancels:
+            try:
+                await asyncio.sleep(0)
+            except asyncio.CancelledError as exc:
+                if task.cancelling() > cancels:
+                    task.uncancel()
+                    task.cancel(*exc.args)
+                else:
+                    cancellation = exc
+        return cancellation
+
+    def requeue(self, cancellation: asyncio.CancelledError | None) -> None:
+        """Re-arm an absorbed startup cancellation so it fires on the caller's next await after the error."""
+        task = self.task
+        if cancellation is not None and task is not None and self.group_is_cancelling():
+            task.uncancel()
+            task.cancel(*cancellation.args)
 
 
 async def in_dependency_order(
     clients: dict[ClientClass, Client],
     waits_for: dict[ClientClass, list[ClientClass]],
-    step: _Step,
+    step: _ClientStep,
     prior_cancels: int,
 ) -> None:
     """
     Run each client after the declared classes it waits for.
 
-    A client that `step` raised for releases no one: in a connect, the consumers of a failed client must not start
-    before the group cancels them. The first exception cancels every step still running or waiting.
+    Delivers any pending cancellation before spawning tasks. A client that `step` raised for releases no one:
+    in a connect, the consumers of a failed client must not start before the group cancels them. The first
+    exception cancels every step still running or waiting.
     """
-    # Deliver a pending cancellation before starting clients. An already handled request only leaves a count.
     if prior_cancels:
         await asyncio.sleep(0)
     done = {key: asyncio.Event() for key in clients}
@@ -53,12 +79,12 @@ async def in_dependency_order(
 async def _step_when_ready(
     key: ClientClass,
     client: Client,
-    step: _Step,
+    step: _ClientStep,
     waits_for: dict[ClientClass, list[ClientClass]],
     done: dict[ClientClass, asyncio.Event],
 ) -> None:
+    """Await each prerequisite event directly without spawning an extra Task per edge."""
     for other in waits_for[key]:
-        # A barrier on the events of the dependencies: gather would add a Task per edge, and change the order
         await done[other].wait()  # noqa: WPS476
     await step(key, client)
     done[key].set()
@@ -83,10 +109,9 @@ async def connect_client(
     seconds: float,
     connected: dict[ClientClass, Client],
 ) -> None:
+    """Connect `client`, record it for rollback, and checkpoint pending self-cancellation before releasing consumers."""
     await within(seconds, client.connect())
     connected[key] = client
-    # A hook can request cancellation and return before it next suspends. Roll it back too, rather than
-    # releasing its consumers while TaskGroup is still deciding whether the child succeeded.
     task = asyncio.current_task()
     if task is not None and task.cancelling():
         await asyncio.sleep(0)

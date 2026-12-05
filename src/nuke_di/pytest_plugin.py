@@ -32,12 +32,12 @@ def global_di() -> Iterator[Dependencies]:
 
 
 def _release(deps: Dependencies, reason: str) -> None:
+    """
+    Flush an idle container, or forget a connected one without awaiting disconnect on a closed test loop.
+    """
     if not deps.connected:
         deps.flush()
         return
 
-    # Disconnecting needs the event loop of the test, which may be closed by now,
-    # so the clients are forgotten instead and the next test starts clean
     deps._reset()
-    # The traceback would only show this plugin, the message says everything
     pytest.fail(f"{reason}; its clients were not disconnected, use `async with` or call disconnect()", pytrace=False)

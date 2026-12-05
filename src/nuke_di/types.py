@@ -50,7 +50,6 @@ def isclient(candidate: Any) -> bool:
     return inspect.isclass(candidate) and issubclass(candidate, Client)
 
 
-# A client class given to the container, and the client it gets back
 ClientT = TypeVar("ClientT", bound=Client)
 
 

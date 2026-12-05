@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -23,18 +24,22 @@ def _disconnect_deadline_from_env() -> float:
     return float(os.environ.get(DISCONNECT_DEADLINE_ENV, DEFAULT_DISCONNECT_DEADLINE))
 
 
+def _require_non_negative(name: str, seconds: float) -> None:
+    if math.isnan(seconds) or seconds < 0:
+        raise ValueError(f"{name} must be >= 0, got {seconds}")
+
+
 @dataclass
 class DependenciesSettings:
+    """
+    Timeouts and disconnect deadline (in seconds) for a `Dependencies` lifecycle.
+    """
+
     connect_timeout: float = field(default_factory=_connect_timeout_from_env)
     disconnect_timeout: float = field(default_factory=_disconnect_timeout_from_env)
-    # The budget of a whole disconnect(), seconds
     disconnect_deadline: float = field(default_factory=_disconnect_deadline_from_env)
 
     def __post_init__(self) -> None:
-        # Written so that NaN fails too: every comparison with it is False
-        if not self.connect_timeout >= 0:
-            raise ValueError(f"connect_timeout must be >= 0, got {self.connect_timeout}")
-        if not self.disconnect_timeout >= 0:
-            raise ValueError(f"disconnect_timeout must be >= 0, got {self.disconnect_timeout}")
-        if not self.disconnect_deadline >= 0:
-            raise ValueError(f"disconnect_deadline must be >= 0, got {self.disconnect_deadline}")
+        _require_non_negative("connect_timeout", self.connect_timeout)
+        _require_non_negative("disconnect_timeout", self.disconnect_timeout)
+        _require_non_negative("disconnect_deadline", self.disconnect_deadline)

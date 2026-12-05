@@ -32,6 +32,9 @@ class Lifespan:
     """
     The lifespan of an app, `Starlette(lifespan=clients)`, and where its handlers take the clients it lists,
     `clients.get(UserService)`. `lifespan(container, *clients)` makes one.
+
+    Listed clients resolve on every startup so `override()` before startup takes effect. `get()` returns only
+    listed clients, never transitive dependencies that are not listed directly.
     """
 
     def __init__(self, container: Dependencies, *clients: type[Client]) -> None:
@@ -41,11 +44,9 @@ class Lifespan:
                 f"got {container!r}"
             )
         for client_class in clients:
-            # The class itself, as resolve() takes it: not `Annotated[Database, ...]`
             if not isclient(client_class):
                 raise TypeError(f"{client_class!r} is not a client: subclass Client")
         self._container = container
-        # Resolved on every startup, not now: a test replaces a client with override() before the app starts
         self._bindings = {each: Binding(each, container, _ASGI) for each in clients}
 
     def __call__(self, app: object = None) -> AbstractAsyncContextManager[None]:
@@ -61,8 +62,6 @@ class Lifespan:
         """
         binding = self._bindings.get(client_class)
         if binding is None:
-            # Not looked up in the container: a client that is only a dependency of a listed one would work
-            # until that one stops depending on it
             raise RuntimeError(_ASGI.not_started.format(client=sname(client_class)))
         if binding.instance is None:
             raise RuntimeError(_ASGI.not_connected.format(client=sname(client_class)))
