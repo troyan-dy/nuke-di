@@ -42,9 +42,9 @@ def injected_arguments(
     container: "Dependencies",
     func: Callable[..., Any],
 ) -> dict[str, type[Client]]:
-    arguments = _annotated_arguments(func)
+    arguments, accepts_kwargs = _annotated_arguments(func)
     try:
-        hints = _injected_hints(func, arguments)
+        hints = _injected_hints(func, arguments, accepts_kwargs=accepts_kwargs)
     except NameError as exc:
         raise hints_error(container, sname(func), exc) from exc
     return _read_injected_arguments(func, arguments, hints)
@@ -53,12 +53,15 @@ def injected_arguments(
 def _injected_hints(
     func: Callable[..., Any],
     arguments: list[Argument],
+    *,
+    accepts_kwargs: bool,
 ) -> dict[str, Any]:
     hints = get_type_hints(func)
     if inspect.isclass(func):
-        names = {argument.name for argument in arguments}
-        extra = (name for name in hints if name not in names)
-        arguments.extend(Argument(name, False, False) for name in extra)
+        if accepts_kwargs:
+            names = {argument.name for argument in arguments}
+            extra = (name for name in hints if name not in names)
+            arguments.extend(Argument(name, False, False) for name in extra)
         hints.update(get_type_hints(func.__init__))
     return hints
 
@@ -79,15 +82,17 @@ def _read_injected_arguments(
     return clients
 
 
-def _annotated_arguments(func: Callable[..., Any]) -> list[Argument]:
+def _annotated_arguments(func: Callable[..., Any]) -> tuple[list[Argument], bool]:
     arguments = []
+    accepts_kwargs = False
     for parameter in inspect.signature(func).parameters.values():
         if parameter.kind in VARIADIC:
+            accepts_kwargs = accepts_kwargs or parameter.kind is parameter.VAR_KEYWORD
             continue
         if parameter.annotation is inspect.Parameter.empty:
             raise InvalidSignatureError(f'Argument "{parameter.name}" of "{sname(func)}" has no type hint')
         arguments.append(Argument(parameter.name, parameter.kind is parameter.POSITIONAL_ONLY, False))
-    return arguments
+    return arguments, accepts_kwargs
 
 
 def _read_arguments(

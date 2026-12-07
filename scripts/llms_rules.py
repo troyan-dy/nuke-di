@@ -1,5 +1,6 @@
 import json
 import re
+from functools import partial
 from typing import Final
 
 from llms_pages import RAW_URL, ROOT
@@ -16,13 +17,31 @@ _RULES_SECTION: Final = re.compile(r"^## Canonical rules\n+(.*?)(?:\n## |\Z)", f
 _AGENT_BLOCK: Final = re.compile(r"(## A block for AGENTS\.md.*?\n```markdown\n)(.*?)(\n```)", flags=re.DOTALL)
 
 
-def canonical_rules() -> list[str]:
-    text = (ROOT / SKILL_PATH).read_text(encoding="utf-8")
+def _append_rule(rules: list[str], raw_line: str) -> None:
+    stripped = raw_line.strip()
+    if not stripped:
+        return
+    if raw_line.startswith("- "):
+        rules.append(raw_line.removeprefix("- ").strip())
+        return
+    if rules and raw_line[:1].isspace():
+        rules[-1] = " ".join((rules[-1], stripped))
+        return
+    raise ValueError(f"unexpected line in '## Canonical rules' of {SKILL_PATH}: {raw_line!r}")
+
+
+def parse_rules(text: str) -> list[str]:
     match = _RULES_SECTION.search(text)
     if match is None:
         raise LookupError(f"missing '## Canonical rules' section in {SKILL_PATH}")
-    raw_lines = match.group(1).splitlines()
-    return [line.removeprefix("- ").strip() for line in raw_lines if line.startswith("- ")]
+    rules: list[str] = []
+    for raw_line in match.group(1).splitlines():
+        _append_rule(rules, raw_line)
+    return rules
+
+
+def canonical_rules() -> list[str]:
+    return parse_rules((ROOT / SKILL_PATH).read_text(encoding="utf-8"))
 
 
 def llms_intro(rules: list[str]) -> str:
@@ -42,16 +61,22 @@ def context7_text(rules: list[str]) -> str:
     return f"{json.dumps(payload, indent=2)}\n"
 
 
+def _insert_block(match: re.Match[str], *, block: str) -> str:
+    return f"{match.group(1)}{block}{match.group(3)}"
+
+
 def agents_guide_text(rules: list[str]) -> str:
     current = (ROOT / AGENTS_GUIDE).read_text(encoding="utf-8")
-    bullets = "\n".join(f"- {rule}" for rule in rules)
-    block = (
-        "## Dependency injection: nuke-di\n\n"
-        "This project uses nuke-di. Follow these canonical rules:\n\n"
-        f"{bullets}\n\n"
-        f"Manual: {RAW_URL}llms-full.txt"
+    block = "\n".join(
+        (
+            "## Dependency injection: nuke-di\n",
+            "This project uses nuke-di. Follow these canonical rules:\n",
+            *(f"- {rule}" for rule in rules),
+            f"\nManual: {RAW_URL}llms-full.txt",
+        )
     )
-    updated, count = _AGENT_BLOCK.subn(rf"\g<1>{block}\g<3>", current, count=1)
+    replace = partial(_insert_block, block=block)
+    updated, count = _AGENT_BLOCK.subn(replace, current, count=1)
     if count != 1:
         raise LookupError(f"missing markdown block under '## A block for AGENTS.md' in {AGENTS_GUIDE}")
     return updated

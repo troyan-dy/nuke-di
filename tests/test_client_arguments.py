@@ -282,7 +282,7 @@ class GenericRepo(Client, Generic[ItemT]):
 class StringRepo(GenericRepo[str]): ...
 
 
-def test_annotated_and_concrete_generic_subclass_are_resolved() -> None:
+async def test_annotated_and_concrete_generic_subclass_are_resolved() -> None:
     class AnnotatedService(Client):
         def __init__(self, db: Annotated[Database, "meta"], repo: StringRepo) -> None:
             self.db = db
@@ -294,11 +294,14 @@ def test_annotated_and_concrete_generic_subclass_are_resolved() -> None:
     deps = Dependencies()
     service = deps.resolve(AnnotatedService)
     assert isinstance(service.db, Database) and isinstance(service.repo, StringRepo)
-    assert service.repo.db is service.db
-    assert AnnotatedService in deps.clients
+    assert service.repo.db is service.db and AnnotatedService in deps.clients
 
     deps = Dependencies()
-    assert deps.inject(handler) is not None
+    bound = deps.inject(handler)
+    assert Database in deps.clients and StringRepo in deps.clients
+    async with deps:
+        db, repo = bound()
+    assert isinstance(db, Database) and isinstance(repo, StringRepo) and repo.db is db
 
 
 def test_newtype_parameterized_generic_and_union_shapes() -> None:

@@ -19,6 +19,7 @@ CONFIGURATION = frozenset(
     (
         "DATABASE_URL",
         "DEBUG",
+        "OUTBOX_POLL_SECONDS",
         "POOL_SIZE",
         "SERVICE_DB",
         "SQLITE_PATH",

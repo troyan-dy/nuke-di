@@ -1,5 +1,5 @@
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Generator
 from contextlib import aclosing
 from functools import partial, update_wrapper
 from typing import Any, TypeVar, cast
@@ -38,7 +38,23 @@ def _call(
     **kwargs: Any,
 ) -> ReturnT:
     _require_ready(bound, lifetime)
-    return bound(*args, **kwargs)
+    outcome = bound(*args, **kwargs)
+    if inspect.iscoroutine(outcome):
+        return cast(ReturnT, _await_coroutine(bound, lifetime, outcome))
+    return outcome
+
+
+async def _await_coroutine(
+    bound: partial[Any],
+    lifetime: BindingLifetime,
+    coroutine: Coroutine[Any, Any, Any],
+) -> Any:
+    try:
+        _require_ready(bound, lifetime)
+    except BaseException:
+        coroutine.close()
+        raise
+    return await coroutine
 
 
 async def _call_async(
@@ -88,12 +104,11 @@ async def _call_async_generator(
 
 
 def _require_ready(bound: partial[Any], lifetime: BindingLifetime) -> None:
-    if not lifetime.valid:
-        raise _binding_error(bound, "belongs to a flushed container; inject again before calling it")
-    if lifetime.container._state != "connected":
-        raise _binding_error(bound, "requires a connected container; enter `async with` or call connect() first")
-
-
-def _binding_error(bound: partial[Any], reason: str) -> RuntimeError:
+    if lifetime.ready:
+        return
     name = sname(bound.func)
-    return RuntimeError(f'Injected function "{name}" {reason}')
+    if not lifetime.valid:
+        raise RuntimeError(f'Injected function "{name}" belongs to a flushed container; inject again before calling it')
+    raise RuntimeError(
+        f'Injected function "{name}" requires a connected container; enter `async with` or call connect() first'
+    )

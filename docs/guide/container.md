@@ -52,11 +52,12 @@ be awaited. Each regular parameter needs a type hint, and the caller still suppl
 arguments. Client parameters must use a concrete client type and accept keyword arguments.
 See [signature errors](clients.md#when-the-tree-cannot-be-built).
 
-Calling a bound callable before `connect()` raises `RuntimeError` so unconnected clients never
-reach application code silently. When `flush()` or `disconnect()` clears the resolved clients,
-calling a previously bound callable also raises `RuntimeError`. A coroutine checks this when
-awaited, and a generator checks when iteration starts. Bind the function again with `inject()`
-before the next start.
+Calling a bound callable that captures at least one client before `connect()` raises `RuntimeError`
+so unconnected clients never reach application code silently. When `flush()` or `disconnect()` clears
+the resolved clients, calling that previously bound callable also raises `RuntimeError`. A coroutine
+checks this when awaited, and a generator checks when iteration starts. Bind the function again with
+`inject()` before the next start. Callables whose parameters include no clients keep working without
+a connected container.
 
 The container is safe to resolve from several threads: one lock per container serializes `resolve`,
 `inject`, `mock` and `flush`, so a singleton asked for by two threads at once is built once.

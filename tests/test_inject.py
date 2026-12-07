@@ -1,5 +1,9 @@
+import functools
+import gc
 import inspect
-from collections.abc import AsyncGenerator, Generator
+import weakref
+from collections.abc import AsyncGenerator, Callable, Generator
+from dataclasses import dataclass, field
 from typing import Any, cast
 
 import pytest
@@ -114,12 +118,25 @@ async def test_injected_function_requires_connected_container() -> None:
     with pytest.raises(RuntimeError, match=r"async_stream.*requires a connected container"):
         await anext(dep.inject(async_stream)())
 
-    bound_sync = dep.inject(sync_handler)
-    for state in ("connecting", "disconnecting"):
-        dep._state = state
-        with pytest.raises(RuntimeError, match=r"requires a connected container"):
-            bound_sync()
-    dep._state = None
+    seen_states: list[str] = []
+
+    class ProbeClient(Client):
+        async def connect(self) -> None:
+            with pytest.raises(RuntimeError, match=r"requires a connected container"):
+                bound_sync()
+            seen_states.append("connecting")
+
+        async def disconnect(self) -> None:
+            with pytest.raises(RuntimeError, match=r"requires a connected container"):
+                bound_sync()
+            seen_states.append("disconnecting")
+
+    probe_dep = Dependencies()
+    probe_dep.resolve(ProbeClient)
+    bound_sync = probe_dep.inject(sync_handler)
+    async with probe_dep:
+        assert isinstance(bound_sync(), InnerDeps)
+    assert seen_states == ["connecting", "disconnecting"]
 
 
 async def test_injected_function_is_stale_after_flush() -> None:
@@ -249,3 +266,94 @@ async def test_inject_validates_clients_declared_in_a_class_constructor() -> Non
         assert bound().inner is dep.resolve(InnerDeps)
     with pytest.raises(InvalidSignatureError, match="a client cannot be optional"):
         cast(Any, dep).inject(OptionalClient)
+
+
+async def test_dataclass_subclass_with_custom_post_init_supports_inject_and_lifecycle() -> None:
+    @dataclass(eq=False, repr=False)
+    class CustomDependencies(Dependencies):
+        label: str = "custom"
+
+        def __post_init__(self) -> None:
+            self.initialized_label = self.label
+
+    def read_inner(inner: InnerDeps) -> InnerDeps:
+        return inner
+
+    dep = CustomDependencies(label="ok")
+    assert dep.initialized_label == "ok"
+    bound = dep.inject(read_inner)
+    async with dep:
+        assert isinstance(bound(), InnerDeps)
+    assert not dep.connected
+    dep.flush()
+    rebound = dep.inject(read_inner)
+    async with dep:
+        assert isinstance(rebound(), InnerDeps)
+
+
+async def test_flushed_injected_binding_does_not_retain_next_generation() -> None:
+    def read_inner(inner: InnerDeps) -> InnerDeps:
+        return inner
+
+    def make_stale() -> tuple[Any, weakref.ref[Dependencies], weakref.ref[InnerDeps]]:
+        dep = Dependencies()
+        stale = dep.inject(read_inner)
+        dep.flush()
+        fresh = dep.resolve(InnerDeps)
+        return stale, weakref.ref(dep), weakref.ref(fresh)
+
+    stale, dep_ref, fresh_ref = make_stale()
+    gc.collect()
+    assert dep_ref() is None
+    assert fresh_ref() is None
+    with pytest.raises(RuntimeError, match=r"read_inner.*inject again"):
+        stale()
+
+
+async def test_stale_binding_stays_rejected_after_next_generation_connects() -> None:
+    def read_inner(inner: InnerDeps) -> InnerDeps:
+        return inner
+
+    dep = Dependencies()
+    stale = dep.inject(read_inner)
+    dep.flush()
+    rebound = dep.inject(read_inner)
+    async with dep:
+        with pytest.raises(RuntimeError, match=r"read_inner.*inject again"):
+            stale()
+        assert isinstance(rebound(), InnerDeps)
+
+
+async def test_sync_wrapped_coroutine_checks_lifetime_on_await() -> None:
+    def trace(fn: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(fn)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    @trace
+    async def decorated(inner: InnerDeps) -> int:
+        return inner.number()
+
+    dep = Dependencies()
+    bound = dep.inject(decorated)
+    async with dep:
+        assert await bound() == 1
+        pending = bound()
+    with pytest.raises(RuntimeError, match=r"decorated.*inject again"):
+        await pending
+
+
+async def test_inject_skips_dataclass_init_false_class_annotations() -> None:
+    @dataclass
+    class Service:
+        inner: InnerDeps
+        cached: InnerDeps = field(init=False)
+
+    dep = Dependencies()
+    bound = dep.inject(Service)
+    async with dep:
+        service = bound()
+        assert isinstance(service.inner, InnerDeps)
+        assert not hasattr(service, "cached")

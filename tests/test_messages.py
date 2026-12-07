@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from typing import Any, cast
@@ -87,16 +88,20 @@ async def test_disconnect_names_the_state() -> None:
 async def test_timeout_names_the_limit(caplog: pytest.LogCaptureFixture) -> None:
     class Hanging(Client):
         async def connect(self) -> None:
-            raise TimeoutError
+            await asyncio.Event().wait()
 
-    deps = Dependencies(settings=DependenciesSettings(connect_timeout=2.5))
+    deps = Dependencies(settings=DependenciesSettings(connect_timeout=0.02))
     deps.resolve(Hanging)
 
     with caplog.at_level(logging.ERROR, logger="nuke_di"), pytest.raises(ConnectTimeoutError) as excinfo:
         await deps.connect()
 
-    assert str(excinfo.value) == "Hanging did not connect within 2.5s (CONNECT_TIMEOUT_SECONDS)"
-    assert "Hanging did not connect within 2.5s (CONNECT_TIMEOUT_SECONDS)" in caplog.text
+    pattern = (
+        r"Hanging did not connect within 0\.02s \(CONNECT_TIMEOUT_SECONDS\) "
+        r"\(waiting at test_messages\.py:\d+ in connect\)"
+    )
+    assert re.fullmatch(pattern, str(excinfo.value))
+    assert re.search(pattern, caplog.text)
 
 
 async def test_failed_connect_names_the_exception(caplog: pytest.LogCaptureFixture) -> None:

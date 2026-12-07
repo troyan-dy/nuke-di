@@ -127,11 +127,13 @@ The rules:
 - **Only what the app serves.** A router that the app does not include, e.g. one imported only by a
   test, connects nothing on the app's startup.
 - **One container per app.** Each app gets the clients of the container given to its `setup()`.
-  Sequential apps built on different containers can share route functions; two apps running
-  concurrently on the same shared route function raise `RuntimeError`. Create an app factory
-  `create_app(container)` for isolated concurrent tests. An app mounted into a set-up app, or one
-  that serves its routes, e.g. through `include_router(api.router)`, which runs `api`'s lifespan,
-  gets the clients that app started.
+  Sequential apps built on different containers can share route and dependency functions; two apps
+  running concurrently with any shared route function or shared client-taking `Depends` callable
+  raise `RuntimeError`. Create an app factory that instantiates fresh routes and client-taking
+  dependencies per call for isolated concurrent tests (`create_app(container)` with module-level
+  handlers isolates sequential tests). An app mounted into a set-up app, or one that serves its
+  routes, e.g. through `include_router(api.router)`, which runs `api`'s lifespan, gets the clients
+  that app started.
 - **Instances.** As with `inject()`, arguments of the same client class share the container's instance.
 - **Lifespan.** The app's own `lifespan=` runs inside: its startup code sees connected clients, and
   its shutdown code runs before they disconnect. If the application starts tasks that use clients,
@@ -507,8 +509,9 @@ The rules:
   for the dependency `current_user`, for `UserService` and for everything else that takes a `Database`,
   where FastAPI alone needs an `app.dependency_overrides` entry per dependency function.
 - **A function on several containers.** `get_user` and `current_user` are rewritten once; sequential apps
-  built on different containers can share the same route functions, and distinct route functions (or
-  closures created inside `make_app`) run concurrently on independent containers.
+  built on different containers can share the same route and dependency functions, while apps running
+  concurrently on independent containers need distinct route functions (or closures) and distinct
+  client-taking `Depends` callables created inside the factory.
 - **A router per app.** A `ClientRouter` fills clients from one container; an app that includes a
   router of another container raises `TypeError: the router fills clients from another container than
   this app`. Create the routers inside the factory.

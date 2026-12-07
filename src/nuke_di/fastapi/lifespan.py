@@ -1,20 +1,21 @@
 import weakref
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from typing import TYPE_CHECKING, Any, Final
 
 from nuke_di.core import Dependencies
+from nuke_di.fastapi.bindings import _LOCK
 from nuke_di.naming import sname
 
 if TYPE_CHECKING:
     from nuke_di.fastapi.bindings import Binding
 
-_MARK_ATTR: Final = "__nuke_di__"
+_STARTING: Final[set[Dependencies]] = set()
 
 
 @asynccontextmanager
 async def running(container: Dependencies, bindings: list["Binding"]) -> AsyncIterator[None]:
-    _refuse_busy(container, bindings)
+    _reserve(container, bindings)
     await _start(container, bindings)
     try:
         yield
@@ -27,56 +28,64 @@ def wrap_lifespan(
     container: Dependencies,
     bindings: Callable[[], list["Binding"]],
 ) -> Callable[..., Any]:
-    if getattr(original, _MARK_ATTR, False):
-        raise TypeError("setup() was already called for this app")
-
     @asynccontextmanager
     async def wrapper(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
         async with running(container, bindings()), original(*args, **kwargs) as state:
             yield state
 
-    setattr(wrapper, _MARK_ATTR, True)
     return wrapper
 
 
-def _refuse_busy(container: Dependencies, bindings: list["Binding"]) -> None:
-    if container.connected:
-        raise RuntimeError("nuke-di clients failed to start: the container is already connected")
-    busy = next((binding for binding in bindings if binding.instance is not None), None)
-    if busy is not None:
-        raise RuntimeError(
-            f"nuke-di clients failed to start: {sname(busy.client_class)} is filled for another app that is running; "
-            f"apps that share a handler function run one at a time"
-        )
+def _reserve(container: Dependencies, bindings: list["Binding"]) -> None:
+    with _LOCK:
+        if container.connected or container in _STARTING:
+            raise RuntimeError("nuke-di clients failed to start: the container is already connected")
+        busy = next((binding for binding in bindings if binding.owner is not None), None)
+        if busy is not None:
+            raise RuntimeError(
+                f"nuke-di clients failed to start: {sname(busy.client_class)} is filled for another app that is "
+                f"running; apps that share a handler or dependency function run one at a time"
+            )
+        _STARTING.add(container)
+        for binding in bindings:
+            binding.owner = container
 
 
 async def _start(container: Dependencies, bindings: list["Binding"]) -> None:
     try:
         await _connect(container, bindings)
     except BaseException as exc:
-        _forget(bindings)
-        container.flush()
+        with ExitStack() as stack:
+            stack.callback(_release, container, bindings)
+            container.flush()
         if isinstance(exc, SystemExit):
             raise RuntimeError(f"nuke-di clients failed to start: {exc}") from exc
         raise
+    with _LOCK:
+        _STARTING.discard(container)
 
 
 async def _connect(container: Dependencies, bindings: list["Binding"]) -> None:
-    for binding in bindings:
-        binding.instance = container.resolve(binding.client_class)
-        binding.container = weakref.ref(container)
+    resolved = [(binding, container.resolve(binding.client_class)) for binding in bindings]
     await container.connect()
+    with _LOCK:
+        for binding, instance in resolved:
+            binding.instance = instance
+            binding.container = weakref.ref(container)
 
 
 async def _stop(container: Dependencies, bindings: list["Binding"]) -> None:
-    try:
+    with ExitStack() as stack:
+        stack.callback(_release, container, bindings)
+        with _LOCK:
+            for binding in bindings:
+                binding.instance = None
         await container.disconnect()
-    except BaseException:
-        _forget(bindings)
-        raise
-    _forget(bindings)
 
 
-def _forget(bindings: list["Binding"]) -> None:
-    for binding in bindings:
-        binding.instance = None
+def _release(container: Dependencies, bindings: list["Binding"]) -> None:
+    with _LOCK:
+        _STARTING.discard(container)
+        for binding in bindings:
+            binding.instance = None
+            binding.owner = None

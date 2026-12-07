@@ -51,4 +51,4 @@ $ uv run pytest -q plain_script
   `sqlite3` calls go through `asyncio.to_thread`.
 - The injected function takes its remaining arguments by keyword (`injected(rows=...)`): the
   clients are bound as keywords, so a positional argument would collide with them.
-- For a shell command that takes arguments, see the application-owned CLI in the [HTTP job](../http_job/).
+- For a shell command that takes arguments, see [Executable scripts and CLI jobs](../../docs/guide/recipes.md#executable-scripts-and-cli-jobs).

@@ -488,3 +488,24 @@ async def test_client_cancelling_itself_does_not_stop_disconnect() -> None:
     assert recorder.disconnected == ["Sibling", "Postgres"]
     assert dep.connected is False
     assert not dep.clients
+
+
+async def test_stale_connect_after_reset_does_not_mark_next_generation_ready() -> None:
+    started = asyncio.Event()
+    proceed = asyncio.Event()
+
+    class SlowConnect(Client):
+        async def connect(self) -> None:
+            started.set()
+            await proceed.wait()
+
+    dep = Dependencies()
+    dep.resolve(SlowConnect)
+    task = asyncio.create_task(dep.connect())
+    await asyncio.wait_for(started.wait(), timeout=2)
+    dep._reset()
+    next_lifetime = dep._binding_lifetime
+    proceed.set()
+    await task
+    assert not dep.connected
+    assert not next_lifetime.ready

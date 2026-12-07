@@ -49,14 +49,16 @@ def resolve_tree(container: "Dependencies", client_class: type[Client]) -> Clien
                     break
                 init[key] = entry.client
             else:
-                resolving.pop()
-                resolving_set.remove(client_class)
                 try:
                     inst = client_class(**init)
                 except Exception as exc:
+                    resolving.pop()
+                    resolving_set.remove(client_class)
                     raise init_error(container, client_class, exc) from exc
 
                 container._clients[client_class] = Registration(inst, tuple(arguments.values()))
+                resolving.pop()
+                resolving_set.remove(client_class)
 
                 if waiting:
                     arguments, init, pending, parent_key = waiting.pop()

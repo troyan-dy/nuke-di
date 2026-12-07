@@ -360,6 +360,6 @@ Only a direct `Client` subclass (or `Annotated[ClientSubclass, ...]`) counts as 
 When a client's `connect()` or `disconnect()` exceeds its timeout (or `DISCONNECT_DEADLINE_SECONDS`
 expires), `nuke-di` inspects the underlying cancellation traceback and appends the deepest user
 frame outside `nuke_di` and the Python standard library when available, e.g.:
-`Search did not connect within 30s (CONNECT_TIMEOUT_SECONDS) (waiting at app/search.py:42 in connect)`.
+`Search did not connect within 30s (CONNECT_TIMEOUT_SECONDS) (waiting at search.py:42 in connect)`.
 
 To verify wiring across all entrypoints without connecting anything, run a [wiring test](testing.md).

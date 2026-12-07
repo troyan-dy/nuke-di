@@ -13,7 +13,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 - Require a connected container when calling `inject()`-bound functions, coroutines, generators,
   and async generators so unconnected clients never reach application code silently.
 - Report the deepest user await frame outside `nuke_di` and the Python standard library on
-  `connect()` and `disconnect()` timeouts and deadline expirations.
+  `connect()` and `disconnect()` timeouts and deadline expirations (`CONNECT_TIMEOUT_SECONDS`,
+  `DISCONNECT_TIMEOUT_SECONDS`, `DISCONNECT_DEADLINE_SECONDS`), while letting client/driver
+  `TimeoutError` exceptions report as normal `ConnectError` / disconnect failures.
 - Document and test supported vs rejected client annotation shapes (`Annotated`, concrete generic
   subclasses, `NewType`, parameterized generics, unions, and PEP 695 `type` aliases).
 - Add `docs/guide/recipes.md` with native recipes for scripts, servers, Starlette, Litestar,
@@ -23,8 +25,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Simplify `nuke_di.fastapi` by absorbing the minimal FastAPI helpers directly from `_integration/`,
-  removing `_AppBindings` / `_Getter` per-request app lookup, and raising the minimum supported
-  version to `fastapi>=0.137`.
+  replacing `_AppBindings` / `_Getter` with app-and-route-validated bindings and single-owner
+  lifespan reservation, and raising the minimum supported version to `fastapi>=0.137`.
 - Center testing docs and examples on fresh `Dependencies()` containers with `mock()` and app
   factories (`create_app(container)`), and consolidate `README.md`, `docs/guide/`, and `examples/`.
 

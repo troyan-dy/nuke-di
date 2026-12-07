@@ -11,7 +11,6 @@ from nuke_di._container import (
     inject_function,
     not_a_client,
     resolve_locked,
-    resolve_refused,
 )
 from nuke_di._container.registry import BindingLifetime, ClientClass, Registration
 from nuke_di._container.replacements import (
@@ -33,14 +32,11 @@ class Dependencies:
     settings: DependenciesSettings | None = None
     _clients: dict[ClientClass, Registration] = field(default_factory=dict, init=False)
     _state: _Lifecycle | None = field(default=None, init=False)
-    _binding_lifetime: BindingLifetime = field(init=False)
+    _binding_lifetime: BindingLifetime = field(default_factory=BindingLifetime, init=False)
     _resolving: list[type[Client]] = field(default_factory=list, init=False)
     _resolving_set: set[type[Client]] = field(default_factory=set, init=False)
     _injecting: Callable[..., Any] | None = field(default=None, init=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False)
-
-    def __post_init__(self) -> None:
-        self._binding_lifetime = BindingLifetime(self)
 
     def __repr__(self) -> str:
         with self._lock:
@@ -72,6 +68,8 @@ class Dependencies:
         with self._lock:
             if self.connected:
                 raise already_connected("flush()")
+            if self._resolving:
+                raise RuntimeError("flush(): cannot flush while resolving clients")
 
             self._reset()
 
@@ -82,21 +80,13 @@ class Dependencies:
         await disconnect_all(self)
 
     def resolve(self, client_class: type[ClientT]) -> ClientT:
-        state = self._state
-        if state == "disconnecting":
-            raise resolve_refused(client_class, state)
-
-        try:
-            entry = self._clients.get(client_class)
-        except TypeError:
-            entry = None
-        if entry is not None:
-            return cast(ClientT, entry.client)
-
-        if state is not None:
-            raise resolve_refused(client_class, state)
-        if not isclient(client_class):
-            raise not_a_client(client_class)
+        if self._state != "disconnecting":
+            try:
+                entry = self._clients.get(client_class)
+            except TypeError:
+                entry = None
+            if entry is not None:
+                return cast(ClientT, entry.client)
 
         with self._lock:
             return resolve_locked(self, client_class)
@@ -126,7 +116,8 @@ class Dependencies:
     def _reset(self) -> None:
         with self._lock:
             self._binding_lifetime.valid = False
-            self._binding_lifetime = BindingLifetime(self)
+            self._binding_lifetime.ready = False
+            self._binding_lifetime = BindingLifetime()
             self._clients = {}
             self._state = None
 

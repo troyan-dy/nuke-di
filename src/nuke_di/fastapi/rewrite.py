@@ -1,5 +1,4 @@
 import inspect
-import weakref
 from collections.abc import Callable, Iterable
 from typing import Annotated, Any, Final, TypeAlias, cast
 
@@ -50,8 +49,7 @@ def bind_route(endpoint: Callable[..., Any], route_args: _RouteArgs, container: 
 
 def _retarget(bindings: _Bindings, container: Dependencies) -> None:
     for binding in bindings:
-        if binding.instance is None:
-            binding.container = weakref.ref(container)
+        binding.retarget(container)
 
 
 def bind_dependencies(dependencies: Iterable[params.Depends], container: Dependencies) -> _Bindings:
@@ -68,17 +66,19 @@ class _Rewrite:
 
     def add(self, argument: inspect.Parameter) -> None:
         hint = self.hints.get(argument.name, argument.annotation)
-        client = client_of(hint)
-        if client is None:
-            self._add_dependency(argument, hint)
-        else:
-            self._add_client(argument, client)
-
-    def _add_dependency(self, argument: inspect.Parameter, hint: Any) -> None:
         depends = find_depends(argument, hint)
         if depends is not None:
-            dependency = depends.dependency or hint_class(hint)
-            self.reachable.extend(bind(dependency, self.container))
+            self._add_dependency(argument, hint, depends)
+            return
+        client = client_of(hint)
+        if client is None:
+            self.arguments.append(argument.replace(annotation=hint))
+            return
+        self._add_client(argument, client)
+
+    def _add_dependency(self, argument: inspect.Parameter, hint: Any, depends: params.Depends) -> None:
+        dependency = depends.dependency or hint_class(hint)
+        self.reachable.extend(bind(dependency, self.container))
         self.arguments.append(argument.replace(annotation=hint))
 
     def _add_client(self, argument: inspect.Parameter, client: type[Client]) -> None:

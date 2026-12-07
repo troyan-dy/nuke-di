@@ -1,6 +1,6 @@
 import inspect
 import types
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from contextlib import suppress
 from importlib import import_module
 from importlib.util import find_spec
@@ -55,9 +55,12 @@ def find_depends(argument: inspect.Parameter, hint: Any) -> params.Depends | Non
     if isinstance(argument.default, params.Depends):
         return argument.default
     if get_origin(hint) is Annotated:
-        return _first_depends(get_args(hint)[1:])
+        return _last_depends(get_args(hint)[1:])
     return None
 
 
-def _first_depends(extras: Iterable[Any]) -> params.Depends | None:
-    return next((extra for extra in extras if isinstance(extra, params.Depends)), None)
+def _last_depends(extras: tuple[Any, ...]) -> params.Depends | None:
+    for extra in reversed(extras):
+        if isinstance(extra, params.Depends):
+            return extra
+    return None

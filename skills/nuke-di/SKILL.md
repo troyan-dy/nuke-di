@@ -18,7 +18,7 @@ Full manual in one file: https://raw.githubusercontent.com/troyan-dy/nuke-di/mas
 - Wrap a third-party object (an httpx client, a database pool) in a `Client` subclass that creates it in `connect()`; there are no provider or factory functions (ADR-0005).
 - Depend on concrete `Client` subclasses: there is no `bind(Protocol, Impl)`, no qualifiers, and no multibinding; swap clients in tests with `mock()` (ADR-0008).
 - A client lives as long as its container: there are no per-request or per-message scopes; open per-request state through a method on a client (ADR-0006).
-- Build new clients (`resolve()`) and bind callables (`inject()`) before connecting. Call `inject()`-bound callables only inside `async with container:` (while connected), and re-bind after a flush or disconnect.
+- Build new clients (`resolve()`) and bind callables (`inject()`) before connecting. Call `inject()`-bound callables that capture clients only inside `async with container:` (while connected), and re-bind after a flush or disconnect.
 - Never retry or wait in `connect()`: it fails fast and the orchestrator restarts the process (ADR-0009).
 - The application or framework owns CLI arguments, signals, and task supervision. Use `nuke_di.fastapi` (`setup()`, `ClientRouter`, `ClientRoute`) for FastAPI, and native framework lifespans with `async with deps:` for scripts, Starlette, Litestar, FastStream, aiogram, MCP, and taskiq.
 - Prefer a fresh `Dependencies()` per test (or the `di` / `global_di` pytest fixtures) and register `mock()` before anything is resolved; verify wiring with a test calling `Dependencies().inject(...)`.
@@ -37,8 +37,8 @@ Full manual in one file: https://raw.githubusercontent.com/troyan-dy/nuke-di/mas
   a client the container already holds. Build new clients before connecting.
 - **A function takes clients by type hint** too: `deps.inject(handler)` binds every argument whose
   type hint is a client. The caller supplies other arguments. Optional and positional-only clients
-  are rejected. Call the bound function only while connected, and bind again before the next start
-  after a flush or disconnect.
+  are rejected. Call a client-bound function only while connected, and bind again before the next
+  start after a flush or disconnect.
 
 ```python
 import asyncio

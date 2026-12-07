@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING
 
 from nuke_di._container.messages import names
 from nuke_di._container.order import (
+    BudgetTimeoutError,
     LifecycleCancellation,
     dependencies_among,
     in_dependency_order,
-    timeout_location,
     within,
 )
 from nuke_di._container.registry import ClientClass
@@ -75,7 +75,7 @@ class Disconnect:
             if self._cancellation.group_is_cancelling():
                 raise
             logger.exception("%s.disconnect() raised CancelledError", name, extra=client_fields(name))
-        except TimeoutError as exc:
+        except BudgetTimeoutError as exc:
             duration = time.perf_counter() - started
             self._log_timeout(name, duration, exc, cut_off=remaining < self._timeout)
         except Exception as exc:
@@ -103,6 +103,7 @@ class Disconnect:
             self._budget = settings.disconnect_deadline
             self._names = names(container)
             container._state = "disconnecting"
+            container._binding_lifetime.ready = False
             return clients
 
     def _log_success(self, name: str, started: float) -> None:
@@ -117,8 +118,8 @@ class Disconnect:
                 extra=client_fields(name, duration),
             )
 
-    def _log_timeout(self, name: str, duration: float, exc: TimeoutError, *, cut_off: bool) -> None:
-        location = timeout_location(exc)
+    def _log_timeout(self, name: str, duration: float, exc: BudgetTimeoutError, *, cut_off: bool) -> None:
+        location = exc.location()
         where = "" if location is None else f" (waiting at {location})"
         if cut_off:
             logger.exception(

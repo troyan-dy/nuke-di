@@ -3,12 +3,14 @@ from __future__ import annotations
 import gc
 import inspect
 import sys
+import threading
 import weakref
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, asynccontextmanager
 from importlib import util as importlib_util
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, cast
+from typing import TYPE_CHECKING, Annotated, Any, TypeAlias, cast
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, Header, Request, WebSocket
@@ -626,6 +628,141 @@ def test_shared_handler_refuses_two_running_apps_at_once() -> None:
             ...
 
 
+class _SlowInit(Client):
+    gate: tuple[threading.Event, threading.Event] | None = None
+
+    def __init__(self) -> None:
+        if self.gate is not None:
+            started, proceed = self.gate
+            started.set()
+            assert proceed.wait(timeout=2)
+
+
+class _SlowConnect(Client):
+    gate: tuple[threading.Event, threading.Event] | None = None
+
+    async def connect(self) -> None:
+        if self.gate is not None:
+            started, proceed = self.gate
+            started.set()
+            assert proceed.wait(timeout=2)
+
+
+def _run_blocked_second_app(
+    gates: tuple[threading.Event, threading.Event],
+    app: FastAPI,
+) -> BaseException | None:
+    started, proceed = gates
+    assert started.wait(timeout=2)
+    try:
+        with TestClient(app):
+            return None
+    except RuntimeError as exc:
+        return exc
+    finally:
+        proceed.set()
+
+
+def _assert_concurrent_conflict(
+    monkeypatch: pytest.MonkeyPatch,
+    gate_owner: type[_SlowInit] | type[_SlowConnect],
+    apps: tuple[FastAPI, FastAPI],
+    expected_error: str,
+    probe: tuple[str, str],
+) -> None:
+    gates = (threading.Event(), threading.Event())
+    monkeypatch.setattr(gate_owner, "gate", gates)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_run_blocked_second_app, gates, apps[1])
+        with TestClient(apps[0]) as client:
+            error = future.result(timeout=5)
+            assert isinstance(error, RuntimeError) and expected_error in str(error)
+            assert client.get(probe[0]).json() == probe[1]
+
+
+def test_shared_handler_refuses_concurrent_startup_and_keeps_winner_alive(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def shared(slow: _SlowInit) -> str:
+        return type(slow).__name__
+
+    first_app, second_app = make_app(Dependencies()), make_app(Dependencies())
+    first_app.get("/who")(shared)
+    second_app.get("/who")(shared)
+    _assert_concurrent_conflict(
+        monkeypatch,
+        _SlowInit,
+        (first_app, second_app),
+        "filled for another app that is running",
+        ("/who", "_SlowInit"),
+    )
+
+
+def test_same_container_refuses_concurrent_startup_before_connected(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def first_route(slow: _SlowConnect) -> str:
+        return "first"
+
+    async def second_route(slow: _SlowConnect) -> str:
+        return "second"
+
+    shared = Dependencies()
+    first_app, second_app = make_app(shared), make_app(shared)
+    first_app.get("/first")(first_route)
+    second_app.get("/second")(second_route)
+    _assert_concurrent_conflict(
+        monkeypatch,
+        _SlowConnect,
+        (first_app, second_app),
+        "already connected",
+        ("/first", "first"),
+    )
+
+
+def test_stopped_app_cannot_borrow_clients_from_another_running_app() -> None:
+    async def who(db: Database) -> str:
+        return type(db).__name__
+
+    deps_a = Dependencies()
+    deps_a.mock(Database, FakeDatabase())
+    app_a, app_b = make_app(deps_a), make_app(Dependencies())
+    app_a.get("/who")(who)
+    app_b.get("/who")(who)
+
+    with TestClient(app_b) as client_b:
+        assert client_b.get("/who").json() == "Database"
+
+    with TestClient(app_a) as client_a:
+        assert client_a.get("/who").json() == "FakeDatabase"
+        with pytest.raises(RuntimeError, match="is not connected"):
+            TestClient(app_b).get("/who")
+
+
+def test_plain_app_without_lifespan_raises_not_connected() -> None:
+    async def who(db: Database) -> str:
+        return type(db).__name__
+
+    plain = FastAPI()
+    router = ClientRouter(container=Dependencies())
+    router.get("/who")(who)
+    plain.include_router(router)
+    with pytest.raises(RuntimeError, match="is not connected"):
+        TestClient(plain).get("/who")
+
+
+def test_setup_allows_foreign_api_router_with_container_attribute() -> None:
+    class ForeignRoute(APIRoute):
+        container = "foreign"
+
+    def plain_ok() -> str:
+        return "ok"
+
+    app = make_app(Dependencies())
+    router = APIRouter(route_class=ForeignRoute)
+    router.get("/foreign")(plain_ok)
+    app.include_router(router)
+
+    with TestClient(app) as client:
+        assert client.get("/foreign").json() == "ok"
+
+
 def make_api(deps: Dependencies) -> FastAPI:
     api = make_app(deps)
     api.get("/users/{user_id}")(greet)
@@ -1047,3 +1184,162 @@ def test_system_exit_during_startup_is_wrapped() -> None:
 
     with pytest.raises(RuntimeError, match=r"nuke-di clients failed to start: 3"), TestClient(app):
         ...
+
+
+async def _first_dep() -> int:
+    return 1
+
+
+async def _second_dep(db: Database) -> int:
+    assert isinstance(db, Database)
+    return 2
+
+
+_FirstDependsAlias: TypeAlias = Annotated[int, Depends(_first_dep)]
+
+
+def test_depends_default_and_nested_annotated_follow_fastapi_order() -> None:
+    async def custom_db(db: Database) -> Database:
+        return db
+
+    custom_depends = Depends(custom_db)
+
+    async def endpoint(
+        db: Database = custom_depends,
+        picked: Annotated[_FirstDependsAlias, Depends(_second_dep)] = 0,
+    ) -> list[object]:
+        return [type(db).__name__, picked]
+
+    app = make_app(Dependencies())
+    app.get("/order")(endpoint)
+    with TestClient(app) as client:
+        assert client.get("/order").json() == ["Database", 2]
+
+
+def test_plain_app_with_client_router_cannot_borrow_other_running_container() -> None:
+    async def who(db: Database) -> str:
+        return type(db).__name__
+
+    deps_a = Dependencies()
+    deps_a.mock(Database, FakeDatabase())
+    app_a = make_app(deps_a)
+    app_a.get("/who")(who)
+
+    plain_b = FastAPI()
+    router_b = ClientRouter(container=Dependencies())
+    router_b.get("/who")(who)
+    plain_b.include_router(router_b)
+
+    with TestClient(app_a) as client_a:
+        assert client_a.get("/who").json() == "FakeDatabase"
+        with pytest.raises(RuntimeError, match="is not connected"):
+            TestClient(plain_b).get("/who")
+
+
+def test_plain_app_without_setup_or_running_container_raises_not_connected() -> None:
+    async def who(db: Database) -> str:
+        return type(db).__name__
+
+    make_app(Dependencies()).get("/who")(who)
+    plain = FastAPI()
+    plain.get("/who")(who)
+    with pytest.raises(RuntimeError, match="is not connected"):
+        TestClient(plain).get("/who")
+
+
+class _SlowDisconnect(Client):
+    gate: tuple[threading.Event, threading.Event] | None = None
+
+    async def disconnect(self) -> None:
+        if self.gate is not None:
+            started, proceed = self.gate
+            started.set()
+            assert proceed.wait(timeout=2)
+
+
+def _enter_app(app: FastAPI) -> None:
+    with TestClient(app):
+        return
+
+
+def test_client_is_not_exposed_while_connecting_or_disconnecting(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def probe(slow: _SlowConnect) -> str:
+        return type(slow).__name__
+
+    gates = (threading.Event(), threading.Event())
+    monkeypatch.setattr(_SlowConnect, "gate", gates)
+    app = make_app(Dependencies())
+    app.get("/probe")(probe)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_enter_app, app)
+        assert gates[0].wait(timeout=2)
+        with ExitStack() as stack:
+            stack.callback(future.result, timeout=5)
+            stack.callback(gates[1].set)
+            with pytest.raises(RuntimeError, match="is not connected"):
+                TestClient(app).get("/probe")
+
+
+def _stop_while_blocked(client: TestClient, app: FastAPI, gates: tuple[threading.Event, threading.Event]) -> None:
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(client.__exit__, None, None, None)
+        assert gates[0].wait(timeout=2)
+        with pytest.raises(RuntimeError, match="is not connected"):
+            TestClient(app).get("/probe")
+        gates[1].set()
+        future.result(timeout=5)
+
+
+def test_client_is_cleared_before_disconnect_completes(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def probe(slow: _SlowDisconnect) -> str:
+        return type(slow).__name__
+
+    gates = (threading.Event(), threading.Event())
+    monkeypatch.setattr(_SlowDisconnect, "gate", gates)
+    app = make_app(Dependencies())
+    app.get("/probe")(probe)
+    client = TestClient(app)
+    client.__enter__()
+    _stop_while_blocked(client, app, gates)
+
+
+def test_rejected_include_router_does_not_connect_clients(monkeypatch: pytest.MonkeyPatch) -> None:
+    connected: list[str] = []
+
+    async def record_connect(self: Database) -> None:
+        connected.append("connected")
+
+    async def route(db: Database) -> str:
+        return type(db).__name__
+
+    monkeypatch.setattr(Database, "connect", record_connect)
+    deps = Dependencies()
+    app = make_app(deps)
+    bad_router = ClientRouter(container=deps)
+    bad_router.get("/item")(route)
+    with pytest.raises(AssertionError):
+        app.include_router(bad_router, prefix="bad")
+
+    with TestClient(app):
+        assert connected == []
+
+
+def test_setup_twice_after_include_router_still_raises() -> None:
+    deps = Dependencies()
+    app = make_app(deps)
+    app.include_router(ClientRouter(container=deps))
+
+    with pytest.raises(TypeError, match=r"setup\(\) was already called for this app"):
+        setup(app, deps)
+
+
+def test_concurrent_client_router_creation_reuses_one_route_class() -> None:
+    deps = Dependencies()
+
+    def make_router(_: int) -> ClientRouter:
+        return ClientRouter(container=deps)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        routers = list(pool.map(make_router, range(4)))
+    assert len({router.route_class for router in routers}) == 1

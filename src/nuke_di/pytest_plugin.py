@@ -18,11 +18,13 @@ def _global_di() -> Iterator[Dependencies]:
 
 
 def _release(deps: Dependencies, reason: str) -> None:
-    if not deps.connected:
-        deps.flush()
-        return
-
-    deps._reset()
+    with deps._lock:
+        state = deps._state
+        if state is None:
+            deps.flush()
+            return
+        if state == "connected":
+            deps._reset()
     pytest.fail(f"{reason}; its clients were not disconnected, use `async with` or call disconnect()", pytrace=False)
 
 

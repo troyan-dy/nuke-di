@@ -1,22 +1,16 @@
 import asyncio
-import sysconfig
-import traceback
 from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 from nuke_di._container.registry import ClientClass
+from nuke_di._container.timeout import deepest_user_frame
 from nuke_di.types import Client
 
 if TYPE_CHECKING:
     from nuke_di.core import Dependencies
 
 _ClientStep: TypeAlias = Callable[[ClientClass, Client], Coroutine[Any, Any, None]]
-_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-_PATHS = sysconfig.get_paths()
-_STDLIB = Path(_PATHS["stdlib"]).resolve()
-_PLATSTDLIB = Path(_PATHS["platstdlib"]).resolve()
-_SKIP_ROOTS = (_PACKAGE_ROOT, _STDLIB, _PLATSTDLIB)
 
 
 class LifecycleCancellation:
@@ -123,24 +117,27 @@ async def connect_client(
         await asyncio.sleep(0)
 
 
+class BudgetTimeoutError(TimeoutError):
+    def location(self) -> str | None:
+        source: BaseException = self.__cause__ if isinstance(self.__cause__, TimeoutError) else self
+        cause = source.__context__
+        deepest = deepest_user_frame(cause.__traceback__) if isinstance(cause, asyncio.CancelledError) else None
+        if deepest is None:
+            deepest = deepest_user_frame(source.__traceback__)
+        if deepest is None:
+            return None
+        return f"{Path(deepest.filename).name}:{deepest.lineno} in {deepest.name}"
+
+
 async def within(seconds: float, coro: Coroutine[Any, Any, None]) -> None:
     if seconds <= 0:
         coro.close()
-        raise TimeoutError
-    async with asyncio.timeout(seconds):
-        await coro
-
-
-def timeout_location(exc: TimeoutError) -> str | None:
-    cause = exc.__context__
-    if not isinstance(cause, BaseException) or cause.__traceback__ is None:
-        return None
-    frames = []
-    for frame in traceback.extract_tb(cause.__traceback__):
-        resolved = Path(frame.filename).resolve()
-        if not any(resolved.is_relative_to(root) for root in _SKIP_ROOTS):
-            frames.append(frame)
-    if not frames:
-        return None
-    deepest = frames[-1]
-    return f"{Path(deepest.filename).name}:{deepest.lineno} in {deepest.name}"
+        raise BudgetTimeoutError
+    timer = asyncio.timeout(seconds)
+    try:
+        async with timer:
+            await coro
+    except TimeoutError as exc:
+        if timer.expired():
+            raise BudgetTimeoutError from exc
+        raise

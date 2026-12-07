@@ -40,7 +40,7 @@ A `connect()` that never returns, cut off after one second instead of the defaul
 ```console
 $ CONNECT_TIMEOUT_SECONDS=1 uv run python -m startup_failures.connect_timeout
 postgres: connected
-Search did not connect within 1s (CONNECT_TIMEOUT_SECONDS)
+Search did not connect within 1s (CONNECT_TIMEOUT_SECONDS) (waiting at clients.py:27 in connect)
 Traceback (most recent call last):
   ...
 asyncio.exceptions.CancelledError
@@ -51,7 +51,7 @@ Traceback (most recent call last):
   ...
 TimeoutError
 postgres: disconnected
-ConnectTimeoutError: Search did not connect within 1s (CONNECT_TIMEOUT_SECONDS)
+ConnectTimeoutError: Search did not connect within 1s (CONNECT_TIMEOUT_SECONDS) (waiting at clients.py:27 in connect)
 __cause__: TimeoutError()
 ```
 

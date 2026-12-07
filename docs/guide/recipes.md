@@ -152,9 +152,13 @@ from nuke_di import Dependencies
 def create_app(deps: Dependencies) -> Starlette:
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
-        app.state.users = deps.resolve(UserService)
+        users = deps.resolve(UserService)
         async with deps:
-            yield
+            app.state.users = users
+            try:
+                yield
+            finally:
+                delattr(app.state, "users")
 
     async def get_user(request: Request) -> JSONResponse:
         users: UserService = request.app.state.users
@@ -168,8 +172,10 @@ def create_app(deps: Dependencies) -> Starlette:
 ```python
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import cast
 
 from litestar import Litestar, get
+from litestar.datastructures import State
 from litestar.di import Provide
 from litestar.params import Dependency
 
@@ -178,13 +184,17 @@ from nuke_di import DI
 
 @asynccontextmanager
 async def lifespan(app: Litestar) -> AsyncIterator[None]:
-    DI.resolve(UserService)
+    users = DI.resolve(UserService)
     async with DI:
-        yield
+        app.state.users = users
+        try:
+            yield
+        finally:
+            delattr(app.state, "users")
 
 
-def get_users() -> UserService:
-    return DI.resolve(UserService)
+def get_users(state: State) -> UserService:
+    return cast(UserService, state.users)
 
 
 @get("/users/{user_id:int}")
@@ -208,17 +218,25 @@ from faststream.nats import NatsBroker
 from nuke_di import DI
 
 broker = NatsBroker()
+_orders: OrderService | None = None
 
 
 @asynccontextmanager
 async def lifespan() -> AsyncIterator[None]:
-    DI.resolve(OrderService)
+    global _orders
+    orders = DI.resolve(OrderService)
     async with DI:
-        yield
+        _orders = orders
+        try:
+            yield
+        finally:
+            _orders = None
 
 
 def get_orders() -> OrderService:
-    return DI.resolve(OrderService)
+    if _orders is None:
+        raise RuntimeError("OrderService is not connected: enter the FastStream lifespan first")
+    return _orders
 
 
 @broker.subscriber("orders")
@@ -243,13 +261,18 @@ dp = Dispatcher()
 
 @dp.startup()
 async def on_startup(dispatcher: Dispatcher) -> None:
-    dispatcher.workflow_data["users"] = DI.resolve(UserService)
+    users = DI.resolve(UserService)
     await DI.connect()
+    dispatcher.workflow_data["users"] = users
 
 
 @dp.shutdown()
-async def on_shutdown() -> None:
-    await DI.disconnect()
+async def on_shutdown(dispatcher: Dispatcher) -> None:
+    try:
+        if DI.connected:
+            await DI.disconnect()
+    finally:
+        dispatcher.workflow_data.pop("users", None)
 
 
 @dp.message(CommandStart())
@@ -258,25 +281,29 @@ async def start(message: Message, users: UserService) -> None:
     await message.answer(await users.greet(message.from_user.id))
 ```
 
+For polling-only bots, you can also resolve `users = DI.resolve(UserService)` and pass it directly to `await dp.start_polling(bot, users=users)` inside `async with DI:`.
+
 ### MCP SDK and FastMCP
+
+For the official `mcp` SDK (`mcp>=2.0`), use `MCPServer` and `Context` from `mcp.server.mcpserver`:
 
 ```python
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
 
 from nuke_di import DI
 
 
 @asynccontextmanager
-async def lifespan(server: FastMCP) -> AsyncIterator[dict[str, UserService]]:
+async def lifespan(server: MCPServer) -> AsyncIterator[dict[str, UserService]]:
     users = DI.resolve(UserService)
     async with DI:
         yield {"users": users}
 
 
-mcp = FastMCP("app", lifespan=lifespan)
+mcp = MCPServer("app", lifespan=lifespan)
 
 
 @mcp.tool()
@@ -285,10 +312,12 @@ async def greet(user_id: int, ctx: Context) -> str:
     return await users.greet(user_id)
 ```
 
+With the standalone `fastmcp` package, import `from fastmcp import Context, FastMCP`, annotate `lifespan(server: FastMCP)`, instantiate `FastMCP("app", lifespan=lifespan)`, and read `users: UserService = ctx.lifespan_context["users"]` inside tools.
+
 ### taskiq (`TaskiqEvents.WORKER_STARTUP`)
 
 ```python
-from typing import Annotated
+from typing import Annotated, cast
 
 from taskiq import InMemoryBroker, TaskiqDepends, TaskiqEvents, TaskiqState
 
@@ -299,20 +328,28 @@ broker = InMemoryBroker()
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)
 async def startup(state: TaskiqState) -> None:
-    DI.resolve(UserService)
+    users = DI.resolve(UserService)
     await DI.connect()
+    state.users = users
 
 
 @broker.on_event(TaskiqEvents.WORKER_SHUTDOWN)
 async def shutdown(state: TaskiqState) -> None:
-    await DI.disconnect()
+    try:
+        if DI.connected:
+            await DI.disconnect()
+    finally:
+        if hasattr(state, "users"):
+            delattr(state, "users")
 
 
-def get_users() -> UserService:
-    return DI.resolve(UserService)
+def get_users(state: Annotated[TaskiqState, TaskiqDepends()]) -> UserService:
+    return cast(UserService, state.users)
 
 
 @broker.task
 async def send_greeting(user_id: int, users: Annotated[UserService, TaskiqDepends(get_users)]) -> str:
     return await users.greet(user_id)
 ```
+
+`InMemoryBroker()` runs `kiq()` tasks in the background by default and its `shutdown()` does not wait for them; await `broker.wait_all()` before calling `await broker.shutdown()` (or pass `InMemoryBroker(await_inplace=True)` in tests).

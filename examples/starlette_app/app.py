@@ -32,12 +32,16 @@ async def me(request: Request) -> Response:
 
 @asynccontextmanager
 async def _lifespan(deps: Dependencies, starlette_app: Starlette) -> AsyncIterator[None]:
-    starlette_app.state.users = deps.resolve(UserService)
-    starlette_app.state.db = deps.resolve(Database)
+    users = deps.resolve(UserService)
+    db = deps.resolve(Database)
     async with deps:
-        yield
-    delattr(starlette_app.state, "users")
-    delattr(starlette_app.state, "db")
+        starlette_app.state.users = users
+        starlette_app.state.db = db
+        try:
+            yield
+        finally:
+            delattr(starlette_app.state, "users")
+            delattr(starlette_app.state, "db")
 
 
 def create_app(deps: Dependencies = DI) -> Starlette:
