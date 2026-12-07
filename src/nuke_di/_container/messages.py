@@ -51,8 +51,7 @@ def signature_error(
 
 def state_error(call: str) -> RuntimeError:
     return RuntimeError(
-        f"{call}: the container is already connected; new clients, inject, mock and override require an idle "
-        "container; "
+        f"{call}: the container is already connected; new clients, inject and mock require an idle container; "
         "use them before "
         f"connect(), flush() after disconnect()"
     )

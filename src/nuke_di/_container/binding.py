@@ -37,8 +37,7 @@ def _call(
     *args: Any,
     **kwargs: Any,
 ) -> ReturnT:
-    if not lifetime.valid:
-        raise _stale_binding(bound)
+    _require_ready(bound, lifetime)
     return bound(*args, **kwargs)
 
 
@@ -49,8 +48,7 @@ async def _call_async(
     *args: Any,
     **kwargs: Any,
 ) -> ReturnT:
-    if not lifetime.valid:
-        raise _stale_binding(bound)
+    _require_ready(bound, lifetime)
     return await bound(*args, **kwargs)
 
 
@@ -61,8 +59,7 @@ def _call_generator(
     *args: Any,
     **kwargs: Any,
 ) -> Generator[Any, Any, ReturnT]:
-    if not lifetime.valid:
-        raise _stale_binding(bound)
+    _require_ready(bound, lifetime)
     return (yield from bound(*args, **kwargs))
 
 
@@ -90,6 +87,13 @@ async def _call_async_generator(
                 next_value = generator.asend(sent)
 
 
-def _stale_binding(bound: partial[Any]) -> RuntimeError:
+def _require_ready(bound: partial[Any], lifetime: BindingLifetime) -> None:
+    if not lifetime.valid:
+        raise _binding_error(bound, "belongs to a flushed container; inject again before calling it")
+    if lifetime.container._state != "connected":
+        raise _binding_error(bound, "requires a connected container; enter `async with` or call connect() first")
+
+
+def _binding_error(bound: partial[Any], reason: str) -> RuntimeError:
     name = sname(bound.func)
-    return RuntimeError(f'Injected function "{name}" belongs to a flushed container; inject again before calling it')
+    return RuntimeError(f'Injected function "{name}" {reason}')

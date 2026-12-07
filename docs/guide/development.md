@@ -21,11 +21,11 @@ Line and branch coverage is 100%, and CI fails if it drops below that
 ## Style
 
 The code follows [wemake-python-styleguide](https://github.com/wemake-services/wemake-python-styleguide)
-(WPS) on top of ruff: `ruff check` and `ruff format` first, then `flake8`, which runs only the WPS
-rules (`select = WPS, E999`). flake8 reads no `pyproject.toml`, so its configuration lives in
-`setup.cfg`, where every option and every `per-file-ignores` entry carries its reason. Fix the code,
-not the configuration: a `# noqa: WPS...` names its code and is the exception, and ruff keeps those
-comments because `WPS` is declared `external`.
+(WPS) and the `NC001` no-comments check (`scripts/no_comments.py`) on top of ruff: `ruff check --ignore-noqa`
+and `ruff format --check` first, then `flake8 .`, which runs WPS, syntax checks, and `NC001` with
+`disable-noqa = true`. flake8 reads no `pyproject.toml`, so its configuration lives in `setup.cfg`,
+where every option and every `per-file-ignores` entry carries its reason. Fix the code rather than
+adding suppressions.
 
 ```bash
 uv run flake8 .                      # the whole repository, as CI does

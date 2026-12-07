@@ -10,10 +10,10 @@ service_layout/
 ├── models.py           Order and OutboxRow, what the repositories hand out
 ├── api.py              FastAPI: POST /orders, GET /orders/{id}, GET /health
 ├── workers/outbox.py   relay loop: pending outbox rows -> Broker, then marked sent
-├── jobs/cleanup.py     @entrypoint cleanup: deletes old sent rows
+├── jobs/cleanup.py     cleanup job: deletes old sent rows
 ├── k8s.yaml            Deployments for the API and the worker, a CronJob for the job
 └── tests/
-    ├── test_wiring.py  every entrypoint resolves: the worker, the job, the app's startup
+    ├── test_wiring.py  every handler resolves: the worker, the job, the app's startup
     ├── test_api.py     TestClient against a SQLite file in tmp_path
     └── test_outbox.py  worker stop and job behavior on SQLite
 ```
@@ -123,7 +123,7 @@ can use PostgreSQL and drop the volume.
   order is never stored without its event; `Outbox` is a dependency of `Orders`, so it connects first and disconnects last.
 - The worker's `main()` sets its own `asyncio.Event` on SIGTERM. The relay waits on that event
   between polls and finishes the current batch before returning.
-- The wiring test starts the real app with `override(Database)`, so it catches a broken `__init__`
+- The wiring test starts the real app with `global_di.mock(Database)`, so it catches a broken `__init__`
   anywhere in the routes' trees but the replaced `Database`, with no database file. The API and
   worker tests point `Settings` at a SQLite file in `tmp_path` by passing a real
   `Settings(db_path=...)` as the Replacement.

@@ -54,7 +54,7 @@ async def connected(client_class: type[Client]) -> Dependencies:
     return deps
 
 
-async def test_resolve_inject_mock_override_name_the_call_and_the_state() -> None:
+async def test_resolve_inject_mock_name_the_call_and_the_state() -> None:
     deps = await connected(Users)
 
     class Absent(Client): ...
@@ -62,7 +62,7 @@ async def test_resolve_inject_mock_override_name_the_call_and_the_state() -> Non
     def handler(users: Users) -> None: ...
 
     expected = re.escape(
-        "the container is already connected; new clients, inject, mock and override require an idle container; "
+        "the container is already connected; new clients, inject and mock require an idle container; "
         "use them before connect(), "
         "flush() after disconnect()"
     )
@@ -72,8 +72,6 @@ async def test_resolve_inject_mock_override_name_the_call_and_the_state() -> Non
         deps.inject(handler)
     with pytest.raises(RuntimeError, match=rf"^mock\(Database\): {expected}$"):
         deps.mock(Database)
-    with pytest.raises(RuntimeError, match=rf"^override\(Database\): {expected}$"), deps.override(Database):
-        ...
     with pytest.raises(RuntimeError, match=r"^flush\(\): already connected, call disconnect\(\) first$"):
         deps.flush()
     with pytest.raises(RuntimeError, match=r"^connect\(\): already connected, call disconnect\(\) first$"):
@@ -192,13 +190,11 @@ async def test_a_non_client_on_a_connected_container_gets_the_state_error() -> N
     await deps.disconnect()
 
 
-def test_mock_and_override_refuse_what_is_not_a_client() -> None:
+def test_mock_refuses_what_is_not_a_client() -> None:
     deps = Dependencies()
 
     with pytest.raises(InvalidSignatureError, match=r"^Settings is not a client: subclass Client$"):
         cast(Any, deps).mock(Settings)
-    with pytest.raises(InvalidSignatureError, match=r"^int is not a client"), cast(Any, deps).override(int):
-        ...
     assert not deps.clients
 
 
@@ -245,14 +241,6 @@ def test_two_clients_with_one_name_are_told_apart_in_the_path() -> None:
 
     assert str(excinfo.value) == (
         'Argument "pool" of "Broken.__init__" is int, which is not a client (resolving Root -> Broken)'
-    )
-    deps = Dependencies()
-    deps.resolve(Database)
-    deps.mock(billing)
-    with pytest.raises(RuntimeError) as error, deps.override(billing):
-        ...
-    assert str(error.value) == (
-        f"override(app.billing.Database) needs a container without resolved clients, found: {__name__}.Database"
     )
 
 

@@ -1,6 +1,5 @@
-import contextlib
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal, TypeAlias, TypeVar, cast, overload
@@ -18,9 +17,6 @@ from nuke_di._container.registry import BindingLifetime, ClientClass, Registrati
 from nuke_di._container.replacements import (
     autospec,
     check_mockable,
-    check_overridable,
-    close_override,
-    exit_override,
     register_replacement,
 )
 from nuke_di.naming import display_names
@@ -29,7 +25,6 @@ from nuke_di.types import Client, ClientT, isclient
 
 ReturnT = TypeVar("ReturnT")
 
-_Override: TypeAlias = tuple[ClientClass, Client]
 _Lifecycle: TypeAlias = Literal["connecting", "connected", "disconnecting"]
 
 
@@ -38,12 +33,14 @@ class Dependencies:
     settings: DependenciesSettings | None = None
     _clients: dict[ClientClass, Registration] = field(default_factory=dict, init=False)
     _state: _Lifecycle | None = field(default=None, init=False)
-    _binding_lifetime: BindingLifetime = field(default_factory=BindingLifetime, init=False)
-    _overrides: list[_Override] = field(default_factory=list, init=False)
+    _binding_lifetime: BindingLifetime = field(init=False)
     _resolving: list[type[Client]] = field(default_factory=list, init=False)
     _resolving_set: set[type[Client]] = field(default_factory=set, init=False)
     _injecting: Callable[..., Any] | None = field(default=None, init=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False)
+
+    def __post_init__(self) -> None:
+        self._binding_lifetime = BindingLifetime(self)
 
     def __repr__(self) -> str:
         with self._lock:
@@ -126,32 +123,11 @@ class Dependencies:
             register_replacement(self, client_class, replacement)
             return replacement
 
-    @overload
-    def override(self, client_class: type[ClientT], new: None = None) -> contextlib.AbstractContextManager[Any]: ...
-
-    @overload
-    def override(self, client_class: type[ClientT], new: ClientT) -> contextlib.AbstractContextManager[ClientT]: ...
-
-    @contextlib.contextmanager
-    def override(self, client_class: type[ClientT], new: ClientT | None = None) -> Iterator[Any]:
-        with self._lock:
-            name = check_overridable(self, client_class)
-            replacement = self.mock(client_class, new)
-            entry: _Override = (client_class, replacement)
-            self._overrides.append(entry)
-        try:
-            yield replacement
-        except BaseException:
-            close_override(self, entry)
-            raise
-
-        exit_override(self, entry, name)
-
     def _reset(self) -> None:
         with self._lock:
             self._binding_lifetime.valid = False
-            self._binding_lifetime = BindingLifetime()
-            self._clients = {key: Registration(client, None) for key, client in self._overrides}
+            self._binding_lifetime = BindingLifetime(self)
+            self._clients = {}
             self._state = None
 
     def _lifecycle_clients(self) -> dict[ClientClass, Client]:

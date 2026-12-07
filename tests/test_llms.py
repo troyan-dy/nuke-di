@@ -39,7 +39,7 @@ llms = load()
 BLOB_URL, RAW_URL = llms.BLOB_URL, llms.RAW_URL
 
 
-@pytest.mark.parametrize("name", ["llms.txt", "llms-full.txt"])
+@pytest.mark.parametrize("name", ["llms.txt", "llms-full.txt", "context7.json", "docs/guide/agents.md"])
 def test_generated_files_are_up_to_date(name: str) -> None:
     generated = llms.outputs()[name]
     assert (ROOT / name).read_text(encoding="utf-8") == generated, (
@@ -82,8 +82,8 @@ def test_full_text_has_no_relative_links() -> None:
     [
         ("./", "README.md", BLOB_URL),
         (".", "README.md", BLOB_URL),
-        ("../../README.md#quick-start", "docs/guide/mcp.md", f"{BLOB_URL}README.md#quick-start"),
-        ("./a/../b.md", "docs/guide/mcp.md", f"{BLOB_URL}docs/guide/b.md"),
+        ("../../README.md#quick-start", "docs/guide/recipes.md", f"{BLOB_URL}README.md#quick-start"),
+        ("./a/../b.md", "docs/guide/recipes.md", f"{BLOB_URL}docs/guide/b.md"),
         ("#install", "README.md", f"{BLOB_URL}README.md#install"),
         ("https://example.com/", "README.md", "https://example.com/"),
     ],

@@ -2,8 +2,8 @@
 
 ← [Documentation](../../README.md#documentation)
 
-**A client through a container.** Register mocks before the tree is resolved; every consumer
-then receives the mock:
+**A fresh container per test.** Create `Dependencies()` (or request the `di` fixture below),
+register Replacements with `mock()`, then resolve or inject:
 
 ```python
 from unittest.mock import call
@@ -23,14 +23,14 @@ async def test_greet() -> None:
     assert db.fetch_user.await_args_list == [call(1)]
 ```
 
-**A client for one block, with `override()`.** `override(client_class, new=None)` registers a
-Replacement like `mock()`, but it lasts until the end of the `with` block, even across several
-`async with` cycles, and the container is flushed on exit, so nothing resolved with it leaks into
-the next test. It works with the global `DI` too:
+**Replacing a client across tests (`mock()`).** `mock(client_class, new=None)` registers a
+Replacement that lasts until the container is flushed (which happens automatically at the end
+of `disconnect()`). When testing code that uses the global `DI`, pair it with the `global_di`
+fixture or flush in teardown:
 
 ```python
 # test_greet.py, with Database, UserService and handler from the Quick start
-from nuke_di import DI
+from nuke_di import Dependencies
 
 
 class FakeDatabase(Database):
@@ -39,20 +39,22 @@ class FakeDatabase(Database):
 
 
 async def test_greet_with_fake() -> None:
-    with DI.override(Database, FakeDatabase()):
-        injected = DI.inject(handler)
-        async with DI:
-            print(await injected(1))
+    deps = Dependencies()
+    deps.mock(Database, FakeDatabase())
+    injected = deps.inject(handler)
+    async with deps:
+        print(await injected(1))
 
-    print("after the block:", dict(DI.clients))
+    print("after disconnect:", dict(deps.clients))
 
 
 async def test_greet_with_autospec() -> None:
-    with DI.override(Database) as db:  # an autospec mock by default
-        db.fetch_user.return_value = "bob"
-        injected = DI.inject(handler)
-        async with DI:
-            print(await injected(2))
+    deps = Dependencies()
+    db = deps.mock(Database)  # an autospec mock by default
+    db.fetch_user.return_value = "bob"
+    injected = deps.inject(handler)
+    async with deps:
+        print(await injected(2))
 
     db.fetch_user.assert_awaited_once_with(2)
 ```
@@ -63,7 +65,7 @@ The async tests in this section use [pytest-asyncio](https://pypi.org/project/py
 ```console
 $ pytest -q -s test_greet.py
 Hello, alice!
-after the block: {}
+after disconnect: {}
 .Hello, bob!
 .
 2 passed in 0.01s
@@ -82,23 +84,15 @@ The rules:
   DI.mock(Database)  # RuntimeError: Database is already resolved, call mock() before resolve() or inject()
   ```
 
-- **`override()` starts from a container without resolved clients.** Flushing on exit would
-  otherwise silently drop what was resolved before the block, so it raises
-  `RuntimeError: override(Database) needs a container without resolved clients, found: Database, UserService`.
-  Call `DI.flush()` first or use the `global_di` fixture below.
 - **One Replacement per class.** `mock(client_class)` called again returns the Replacement
-  already registered; `mock(client_class, other)` and `override(client_class)` raise
+  already registered; `mock(client_class, other)` raises
   `RuntimeError: Database already has a replacement`.
 - **Replacements are not connected.** Their `connect()` / `disconnect()` are never called, and they
   do not take part in the [connect order](clients.md#connect-order).
 - **How long a Replacement lasts.** One from `mock()` lasts until the next flush, including the
-  one at the end of `disconnect()`. Use `override()` to keep the Replacement across
-  several starts, and call `inject()` again before each start to refresh callable bindings.
-  An exception inside the block propagates unchanged. Leaving the block normally while the
-  container is still connected raises `RuntimeError`.
-- **Nesting.** Blocks for different classes nest as long as each one opens before anything is
-  resolved, e.g. `with DI.override(Database), DI.override(Clock):`; leaving the inner block keeps the
-  outer Replacement.
+  one at the end of `disconnect()`. For multiple startups, create a fresh container for each
+  startup and pass the fake again, and call `inject()` again before each start to refresh
+  callable bindings.
 
 **pytest fixtures.** Installing `nuke-di` registers a pytest plugin with two fixtures. Neither is
 autouse, so existing tests run exactly as before:
@@ -154,46 +148,29 @@ test may be closed. `global_di` only protects the tests that request it: a test 
 `di` fixture keeps it, since a `conftest.py` fixture wins over a plugin one;
 `pytest -p no:nuke_di` turns the plugin off.
 
-**An entrypoint, directly.** A normal import leaves the function available for a test.
-For the [report example](workers-and-jobs.md#the-entrypoint-decorator), pass a mock for its client.
-
-```python
-from unittest.mock import create_autospec
-
-from app.clients import Reports
-from app.report import main
-
-
-async def test_report() -> None:
-    reports = create_autospec(Reports, instance=True)
-
-    await main(reports)
-
-    reports.publish.assert_awaited_once_with()
-```
-
-**Through a container.** Use a separate container to exercise the same wiring as the application.
+**Through a container or directly.** Call a handler directly with `AsyncMock()` arguments in a
+unit test, or use a fresh container to exercise the full wiring:
 
 ```python
 from nuke_di import Dependencies
 
-from app.clients import Reports
-from app.report import main
+from quick_start import UserService, handler
 
 
-async def test_report_with_container() -> None:
+async def test_greet_with_container() -> None:
     deps = Dependencies()
-    reports = deps.mock(Reports)
-    run_report = deps.inject(main)
+    users = deps.mock(UserService)
+    users.greet.return_value = "Hello, alice!"
+    run_greet = deps.inject(handler)
 
     async with deps:
-        await run_report()
+        assert await run_greet(1) == "Hello, alice!"
 
-    reports.publish.assert_awaited_once_with()
+    users.greet.assert_awaited_once_with(1)
 ```
 
-**An entrypoint wiring test.** `inject()` builds the tree without connecting anything. Check
-the signatures of your executable modules in CI without starting a database.
+**A wiring test.** `inject()` builds the dependency tree and runs every `__init__` without
+connecting anything. Check all entrypoints in CI without starting a database:
 
 ```python
 # test_wiring.py
@@ -201,13 +178,10 @@ from inspect import signature
 
 from nuke_di import Dependencies
 
-from app.report import main
+from quick_start import handler
 
 
-def test_report_wiring() -> None:
-    run_report = Dependencies().inject(main)
-    signature(run_report).bind()
+def test_handler_wiring() -> None:
+    bound = Dependencies().inject(handler)
+    signature(bound).bind(1)
 ```
-
-The [mypy plugin](clients.md#checking-the-tree-with-mypy) reports the same signature errors and
-cycles without running anything; the test runs every `__init__` too, so it also catches one that raises.

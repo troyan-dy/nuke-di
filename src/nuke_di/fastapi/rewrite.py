@@ -1,25 +1,23 @@
 import inspect
 import weakref
-from collections.abc import Callable
-from typing import Annotated, Any, Final, cast
+from collections.abc import Callable, Iterable
+from typing import Annotated, Any, Final, TypeAlias, cast
 
-from nuke_di._integration.binding import Binding, DependsFramework, client_of
-from nuke_di._integration.hints import _depends, _hint_class, _hints, _signature
+from fastapi import Depends, params
+
 from nuke_di.core import Dependencies
-from nuke_di.naming import sname
+from nuke_di.fastapi.bindings import Binding, client_of
+from nuke_di.fastapi.hints import find_depends, hint_class, read_hints, read_signature
 from nuke_di.types import Client
 
+_Bindings: TypeAlias = list[Binding]
+_RouteArgs: TypeAlias = dict[str, Any]
 _SIGNATURE_ATTR: Final = "__signature__"
-_OWNER_ATTR: Final = "__nuke_di_owner__"
 _ORIGINAL_SIGNATURE_ATTR: Final = "__nuke_di_signature__"
 _BINDINGS_ATTR: Final = "__nuke_di_bindings__"
 
 
-def bind(
-    call: Callable[..., Any] | None,
-    container: Dependencies,
-    framework: DependsFramework,
-) -> list[Binding]:
+def bind(call: Callable[..., Any] | None, container: Dependencies) -> _Bindings:
     if inspect.isclass(call):
         init: Callable[..., Any] = call.__init__
     elif inspect.isfunction(call):
@@ -27,14 +25,15 @@ def bind(
     else:
         return []
 
-    bound = _bound(call, container, framework)
-    if bound is not None:
-        return bound
+    existing: _Bindings | None = call.__dict__.get(_BINDINGS_ATTR)
+    if existing is not None:
+        _retarget(existing, container)
+        return existing
 
-    signature = call.__dict__.get(_ORIGINAL_SIGNATURE_ATTR) or _signature(call)
+    signature = call.__dict__.get(_ORIGINAL_SIGNATURE_ATTR) or read_signature(call)
     if signature is None:
         return []
-    rewrite = _Rewrite(container, framework, _hints(init, signature))
+    rewrite = _Rewrite(container, read_hints(init, signature))
     for argument in signature.parameters.values():
         rewrite.add(argument)
 
@@ -44,56 +43,49 @@ def bind(
     return rewrite.reachable
 
 
-def _bound(
-    call: Callable[..., Any],
-    container: Dependencies,
-    framework: DependsFramework,
-) -> list[Binding] | None:
-    marks = call.__dict__
-    owner = marks.get(_OWNER_ATTR)
-    if owner is None:
-        return None
-    if owner[1] is not framework:
-        raise TypeError(
-            f"{sname(call)} takes clients in both {owner[1].name} and {framework.name} handlers: nuke-di rewrites "
-            f"its signature for one framework, so give each framework its own function"
-        )
-    if owner[0]() is container or not framework.per_container:
-        return cast(list[Binding], marks[_BINDINGS_ATTR])
-    return None
+def bind_route(endpoint: Callable[..., Any], route_args: _RouteArgs, container: Dependencies) -> _Bindings:
+    dependencies = bind_dependencies(route_args.get("dependencies") or (), container)
+    return [*bind(endpoint, container), *dependencies]
+
+
+def _retarget(bindings: _Bindings, container: Dependencies) -> None:
+    for binding in bindings:
+        if binding.instance is None:
+            binding.container = weakref.ref(container)
+
+
+def bind_dependencies(dependencies: Iterable[params.Depends], container: Dependencies) -> _Bindings:
+    return [binding for depends in dependencies for binding in bind(depends.dependency, container)]
 
 
 class _Rewrite:
-    def __init__(self, container: Dependencies, framework: DependsFramework, hints: dict[str, Any]) -> None:
+    def __init__(self, container: Dependencies, hints: dict[str, Any]) -> None:
         self.container = container
-        self.framework = framework
         self.hints = hints
         self.arguments: list[inspect.Parameter] = []
-        self.own: list[Binding] = []
-        self.reachable: list[Binding] = []
+        self.own: _Bindings = []
+        self.reachable: _Bindings = []
 
     def add(self, argument: inspect.Parameter) -> None:
         hint = self.hints.get(argument.name, argument.annotation)
-        client = client_of(hint, self.framework.depends)
+        client = client_of(hint)
         if client is None:
             self._add_dependency(argument, hint)
         else:
             self._add_client(argument, client)
 
     def _add_dependency(self, argument: inspect.Parameter, hint: Any) -> None:
-        depends = _depends(argument, hint, self.framework.depends)
+        depends = find_depends(argument, hint)
         if depends is not None:
-            dependency = depends.dependency or _hint_class(hint)
-            self.reachable.extend(bind(dependency, self.container, self.framework))
+            dependency = depends.dependency or hint_class(hint)
+            self.reachable.extend(bind(dependency, self.container))
         self.arguments.append(argument.replace(annotation=hint))
 
     def _add_client(self, argument: inspect.Parameter, client: type[Client]) -> None:
-        binding = Binding(client, self.container, self.framework)
+        binding = Binding(client, self.container)
         self.own.append(binding)
-        make_getter = self.framework._getter
-        getter = binding.get if make_getter is None else make_getter(binding)
-        marker = self.framework.make_depends(getter)
-        self.arguments.append(argument.replace(annotation=Annotated[client, marker]))
+        annotated = cast(Any, Annotated)[client, Depends(binding.get)]
+        self.arguments.append(argument.replace(annotation=annotated))
 
 
 def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _Rewrite) -> None:
@@ -106,7 +98,6 @@ def _install(call: Callable[..., Any], signature: inspect.Signature, rewrite: _R
         setattr(call, _SIGNATURE_ATTR, _ClassSignature(call, rewritten))
     else:
         setattr(call, _SIGNATURE_ATTR, rewritten)
-    setattr(call, _OWNER_ATTR, (weakref.ref(rewrite.container), rewrite.framework))
     setattr(call, _ORIGINAL_SIGNATURE_ATTR, signature)
     setattr(call, _BINDINGS_ATTR, rewrite.reachable)
 

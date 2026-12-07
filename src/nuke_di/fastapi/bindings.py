@@ -1,94 +1,50 @@
 import weakref
-from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, TypeAlias
+from collections.abc import Iterable
+from typing import Annotated, Any, Final, cast, get_args, get_origin
 
-from fastapi import Depends, params
-from fastapi.routing import APIRoute
-from starlette.requests import HTTPConnection
+from fastapi import params
 
-from nuke_di._integration import Binding, DependsFramework, bind
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
+from nuke_di.types import Client, isclient
 
-_APP_BINDINGS = "_nuke_di_app_bindings"
-_Copies: TypeAlias = weakref.WeakKeyDictionary[Binding, weakref.WeakSet[Binding]]
-
-
-class _AppBindings:
-    _copies: ClassVar[_Copies] = weakref.WeakKeyDictionary()
-
-    def __init__(self, container: Dependencies) -> None:
-        self.container = container
-        self.bindings: dict[Binding, Binding] = {}
-
-    def for_app(self, shared: list[Binding]) -> list[Binding]:
-        for binding in shared:
-            if binding not in self.bindings:
-                own = Binding(binding.client_class, self.container, _FASTAPI)
-                self.bindings[binding] = own
-                self._copies.setdefault(binding, weakref.WeakSet()).add(own)
-        return [self.bindings[each] for each in shared]
-
-    @classmethod
-    def serving(cls, app: object, shared: Binding) -> Binding:
-        bindings: _AppBindings | None = getattr(app, _APP_BINDINGS, None)
-        own = None if bindings is None else bindings.bindings.get(shared)
-        if own is not None:
-            return own
-        copies = cls._copies.get(shared, ())
-        filled = [copy for copy in copies if copy.instance is not None]
-        if len(filled) == 1:
-            return filled[0]
-        if bindings is None:
-            raise RuntimeError(_FASTAPI.not_connected.format(client=sname(shared.client_class)))
-        return Binding(shared.client_class, bindings.container, _FASTAPI)
-
-
-class _Getter:
-    def __init__(self, binding: Binding) -> None:
-        self.binding = binding
-
-    async def __call__(self, connection: HTTPConnection) -> Any:
-        return _AppBindings.serving(connection.app, self.binding).require()
-
-
-_FASTAPI = DependsFramework(
-    name="FastAPI",
-    depends=params.Depends,
-    make_depends=Depends,
-    not_started=(
-        "{client} was not started with the app: include the router of its route into the app "
-        "or into a ClientRouter, not into a plain APIRouter"
-    ),
-    not_connected="{client} is not connected: start the app with its lifespan, e.g. `with TestClient(app)`",
-    per_container=False,
-    _getter=_Getter,
+_NOT_STARTED: Final = (
+    "{client} was not started with the app: include the router of its route into the app "
+    "or into a ClientRouter, not into a plain APIRouter"
 )
+_NOT_CONNECTED: Final = "{client} is not connected: start the app with its lifespan, e.g. `with TestClient(app)`"
 
 
-class _ContainerRoute(APIRoute):
-    container: ClassVar[Dependencies]
+class Binding:
+    def __init__(self, client_class: type[Client], container: Dependencies) -> None:
+        self.client_class = client_class
+        self.container = weakref.ref(container)
+        self.instance: Client | None = None
 
-    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        self.nuke_di_bindings = _bind_route(endpoint, kwargs, type(self))
-        super().__init__(path, endpoint, **kwargs)
+    def require(self) -> Client:
+        if self.instance is not None:
+            return self.instance
 
+        container = self.container()
+        if container is not None and container.connected:
+            raise RuntimeError(_NOT_STARTED.format(client=sname(self.client_class)))
+        raise RuntimeError(_NOT_CONNECTED.format(client=sname(self.client_class)))
 
-def _bind_route(
-    endpoint: Callable[..., Any],
-    kwargs: dict[str, Any],
-    route_cls: type[_ContainerRoute],
-) -> list[Binding]:
-    dependencies = _bind_dependencies(kwargs.get("dependencies") or (), route_cls)
-    return [*_bind(endpoint, route_cls), *dependencies]
-
-
-def _bind_dependencies(dependencies: Iterable[params.Depends], route_cls: type[_ContainerRoute]) -> list[Binding]:
-    return [binding for depends in dependencies for binding in _bind(depends.dependency, route_cls)]
+    async def get(self) -> Client:
+        return self.require()
 
 
-def _bind(
-    call: Callable[..., Any] | None,
-    route_cls: type[_ContainerRoute],
-) -> list[Binding]:
-    return bind(call, route_cls.container, _FASTAPI)
+def client_of(hint: Any) -> type[Client] | None:
+    if isclient(hint):
+        return cast(type[Client], hint)
+    if get_origin(hint) is not Annotated:
+        return None
+    inner, *metadata = get_args(hint)
+    if not isclient(inner):
+        return None
+    marked = any(isinstance(extra, params.Depends) for extra in metadata)
+    return None if marked else cast(type[Client], inner)
+
+
+def unique(bindings: Iterable[Binding]) -> list[Binding]:
+    return list({id(binding): binding for binding in bindings}.values())

@@ -9,7 +9,7 @@ written per handler: no `Depends`, no `inject()`.
 pip install "nuke-di[fastapi]"
 ```
 
-Requires FastAPI 0.105 or newer. The examples share one module of clients:
+Requires FastAPI 0.137 or newer. The examples share one module of clients:
 
 ```python
 # app/clients.py
@@ -45,13 +45,10 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, Header
 
 from app.clients import Database, UserService
+from nuke_di import DI, Dependencies
 from nuke_di.fastapi import ClientRouter, setup
 
-app = FastAPI()
-setup(app)  # before the routes: clients connect on startup, disconnect on shutdown
 
-
-@app.get("/users/{user_id}")
 async def get_user(user_id: int, users: UserService) -> str:
     return await users.greet(user_id)
 
@@ -60,15 +57,22 @@ async def current_user(x_user_id: Annotated[int, Header()], db: Database) -> str
     return await db.fetch_user(x_user_id)
 
 
-account = ClientRouter(prefix="/me")
-
-
-@account.get("")
 async def me(user: Annotated[str, Depends(current_user)]) -> str:
     return user
 
 
-app.include_router(account)
+def create_app(container: Dependencies = DI) -> FastAPI:
+    app = FastAPI()
+    setup(app, container)  # before the routes: clients connect on startup, disconnect on shutdown
+    app.add_api_route("/users/{user_id}", get_user)
+
+    account = ClientRouter(prefix="/me", container=container)
+    account.add_api_route("", me)
+    app.include_router(account)
+    return app
+
+
+app = create_app()
 ```
 
 ```console
@@ -122,9 +126,11 @@ The rules:
   with the `TypeError` described [below](#not-supported).
 - **Only what the app serves.** A router that the app does not include, e.g. one imported only by a
   test, connects nothing on the app's startup.
-- **One container per app.** Each app gets the clients of the container given to its `setup()`, so two
-  apps on two containers serve the same functions at once, e.g. in tests. An app mounted into a set-up app,
-  or one that serves its routes, e.g. through `include_router(api.router)`, which runs `api`'s lifespan,
+- **One container per app.** Each app gets the clients of the container given to its `setup()`.
+  Sequential apps built on different containers can share route functions; two apps running
+  concurrently on the same shared route function raise `RuntimeError`. Create an app factory
+  `create_app(container)` for isolated concurrent tests. An app mounted into a set-up app, or one
+  that serves its routes, e.g. through `include_router(api.router)`, which runs `api`'s lifespan,
   gets the clients that app started.
 - **Instances.** As with `inject()`, arguments of the same client class share the container's instance.
 - **Lifespan.** The app's own `lifespan=` runs inside: its startup code sees connected clients, and
@@ -133,16 +139,16 @@ The rules:
 - **The function stays a function.** Its signature now shows `Annotated[UserService, Depends(...)]`
   to FastAPI, but calling it directly with a client, e.g. in a unit test, works as before.
 
-**Testing.** Importing the app builds nothing, so a test replaces a client before `TestClient`
-starts the app, with [`override()`](testing.md) or the `global_di` fixture:
+**Testing.** Importing the app builds nothing, and an app factory lets every test pass a fresh
+`Dependencies` with [`mock()`](testing.md):
 
 ```python
 # tests/test_api.py
 from fastapi.testclient import TestClient
 
-from app.api import app
+from app.api import create_app
 from app.clients import Database
-from nuke_di import DI
+from nuke_di import Dependencies
 
 
 class FakeDatabase(Database):
@@ -151,7 +157,9 @@ class FakeDatabase(Database):
 
 
 def test_get_user() -> None:
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
+    deps = Dependencies()
+    deps.mock(Database, FakeDatabase())
+    with TestClient(create_app(deps)) as client:
         assert client.get("/users/1").json() == "Hello, alice!"
         assert client.get("/me", headers={"X-User-Id": "7"}).json() == "alice"
 ```
@@ -333,7 +341,8 @@ $ curl localhost:8000/me/greeting -H "X-User-Id: 7"
 "Hello, user-7!"
 ```
 
-A test replaces a client once for every route that uses the class:
+A test replaces a client once for every route that uses the class (using the `global_di` fixture
+or an app factory):
 
 ```python
 # tests/test_views.py
@@ -341,7 +350,7 @@ from fastapi.testclient import TestClient
 
 from app.clients import Database
 from app.views import app
-from nuke_di import DI
+from nuke_di import Dependencies
 
 
 class FakeDatabase(Database):
@@ -349,8 +358,9 @@ class FakeDatabase(Database):
         return "alice"
 
 
-def test_account() -> None:
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
+def test_account(global_di: Dependencies) -> None:
+    global_di.mock(Database, FakeDatabase())
+    with TestClient(app) as client:
         assert client.get("/me", headers={"X-User-Id": "7"}).json() == "alice"
         assert client.get("/me/greeting", headers={"X-User-Id": "7"}).json() == "Hello, alice!"
 ```
@@ -460,10 +470,10 @@ class FakeDatabase(Database):
 
 
 @pytest.fixture
-def app(di: Dependencies) -> Iterator[FastAPI]:
+def app(di: Dependencies) -> FastAPI:
     # `di` is a fresh container for every test, a fixture of nuke-di
-    with di.override(Database, FakeDatabase()):
-        yield make_app(di)
+    di.mock(Database, FakeDatabase())
+    return make_app(di)
 
 
 @pytest.fixture
@@ -493,12 +503,12 @@ $ pytest -q tests/test_factory.py
 
 The rules:
 
-- **One `override()` for the whole app.** `di.override(Database, FakeDatabase())` replaces the database
+- **One `mock()` for the whole app.** `di.mock(Database, FakeDatabase())` replaces the database
   for the dependency `current_user`, for `UserService` and for everything else that takes a `Database`,
   where FastAPI alone needs an `app.dependency_overrides` entry per dependency function.
-- **A function on several containers.** `get_user` and `current_user` are rewritten once; every app
-  resolves their clients in its own container on startup, and a request gets the clients of the app it
-  came to. Apps built on different containers serve the same functions, one after another or at once.
+- **A function on several containers.** `get_user` and `current_user` are rewritten once; sequential apps
+  built on different containers can share the same route functions, and distinct route functions (or
+  closures created inside `make_app`) run concurrently on independent containers.
 - **A router per app.** A `ClientRouter` fills clients from one container; an app that includes a
   router of another container raises `TypeError: the router fills clients from another container than
   this app`. Create the routers inside the factory.
@@ -586,7 +596,7 @@ from fastapi.testclient import TestClient
 
 from app.clients import Database
 from app.graphql import app
-from nuke_di import DI
+from nuke_di import Dependencies
 
 
 class FakeDatabase(Database):
@@ -594,8 +604,9 @@ class FakeDatabase(Database):
         return "alice"
 
 
-def test_query() -> None:
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
+def test_query(global_di: Dependencies) -> None:
+    global_di.mock(Database, FakeDatabase())
+    with TestClient(app) as client:
         response = client.post("/graphql", json={"query": "{ greeting(userId: 1) }"})
 
     assert response.json() == {"data": {"greeting": "Hello, alice!"}}
@@ -636,5 +647,3 @@ The rules:
   rewrite `Context` and bring its clients into the startup of the app. A websocket endpoint of your own on
   such a router still raises `TypeError`, see [Not supported](#not-supported).
 - **Another container**: `route_class=app.router.route_class`, after `setup(app, container)`.
-- Strawberry's Litestar controller takes clients through `ClientPlugin`, see
-  [Litestar](litestar.md#strawberry-graphql).

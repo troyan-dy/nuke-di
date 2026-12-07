@@ -4,7 +4,7 @@ import gc
 import inspect
 import sys
 import weakref
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from importlib import util as importlib_util
 from pathlib import Path
@@ -19,8 +19,8 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from nuke_di import DI, Client, ConnectError, Dependencies
 from nuke_di.fastapi import ClientRoute, ClientRouter, setup
-from nuke_di.fastapi.bindings import _FASTAPI
-from tests.integration_contract.check import check
+from nuke_di.fastapi.lifespan import running
+from nuke_di.fastapi.rewrite import bind
 from tests.sequences import repeated
 
 if TYPE_CHECKING:
@@ -75,6 +75,11 @@ class Pooled(Client):
 class Broken(Client):
     async def connect(self) -> None:
         raise OSError("unreachable")
+
+
+class Exiting(Client):
+    async def connect(self) -> None:
+        sys.exit(3)
 
 
 class Unbuildable(Client):
@@ -239,12 +244,13 @@ def test_dependency_overrides_still_apply() -> None:
         assert client.get("/").json() == "overridden"
 
 
-def test_override_before_startup() -> None:
+def test_mock_before_startup() -> None:
     deps = Dependencies()
+    deps.mock(Database, FakeDatabase())
     app = make_app(deps)
     app.get("/users/{user_id}")(greet)
 
-    with deps.override(Database, FakeDatabase()), TestClient(app) as client:
+    with TestClient(app) as client:
         assert client.get("/users/1").json() == "Hello, alice!"
 
     assert "database: connected" not in events
@@ -545,17 +551,18 @@ def test_app_without_setup_explains() -> None:
         TestClient(app).get("/")
 
 
-def test_function_on_two_containers() -> None:
-    second = Dependencies()
+def test_function_on_two_containers_sequentially() -> None:
     first_app = make_app(Dependencies())
+    second = Dependencies()
+    second.mock(Database, FakeDatabase())
     second_app = make_app(second)
     first_app.get("/users/{user_id}")(greet)
     second_app.get("/users/{user_id}")(greet)
 
-    with second.override(Database, FakeDatabase()):
-        with TestClient(first_app) as client_a, TestClient(second_app) as client_b:
-            assert client_a.get("/users/1").json() == "Hello, user-1!"
-            assert client_b.get("/users/1").json() == "Hello, alice!"
+    with TestClient(first_app) as client_a:
+        assert client_a.get("/users/1").json() == "Hello, user-1!"
+    with TestClient(second_app) as client_b:
+        assert client_b.get("/users/1").json() == "Hello, alice!"
 
 
 async def database_audit(db: Database) -> None:
@@ -598,29 +605,25 @@ def served(client: TestClient) -> list[str]:
 
 def test_included_routes_of_an_app_built_before_another_container() -> None:
     second = Dependencies()
+    second.mock(Database, FakeDatabase())
     first_app = make_nested_app(Dependencies())
     second_app = make_nested_app(second)
 
     with TestClient(first_app) as client:
         assert served(client) == ["Hello, user-1!", "Hello, user-2!", "user-3", "Hello, user-1!: Hello, user-4!"]
-    with second.override(Database, FakeDatabase()), TestClient(second_app) as client:
+    with TestClient(second_app) as client:
         assert served(client) == ["Hello, alice!", "Hello, alice!", "alice", "Hello, alice!: Hello, alice!"]
 
     assert audits() == audited("Database", "FakeDatabase")
 
 
-def test_included_routes_on_two_containers_at_once() -> None:
-    second = Dependencies()
+def test_shared_handler_refuses_two_running_apps_at_once() -> None:
     first_app = make_nested_app(Dependencies())
-    second_app = make_nested_app(second)
 
-    with second.override(Database, FakeDatabase()):
-        with TestClient(first_app) as client_a, TestClient(second_app) as client_b:
-            assert served(client_a) == ["Hello, user-1!", "Hello, user-2!", "user-3", "Hello, user-1!: Hello, user-4!"]
-            assert served(client_b) == ["Hello, alice!", "Hello, alice!", "alice", "Hello, alice!: Hello, alice!"]
-            assert served(client_a) == ["Hello, user-1!", "Hello, user-2!", "user-3", "Hello, user-1!: Hello, user-4!"]
-
-    assert audits() == audited("Database", "FakeDatabase", "Database")
+    with TestClient(first_app):
+        second_app = make_nested_app(Dependencies())
+        with pytest.raises(RuntimeError, match="filled for another app that is running"), TestClient(second_app):
+            ...
 
 
 def make_api(deps: Dependencies) -> FastAPI:
@@ -683,39 +686,24 @@ def test_app_without_setup_on_a_running_container() -> None:
         assert client.get("/users/1").json() == "Hello, user-1!"
 
 
-def test_app_without_setup_while_two_containers_run_explains() -> None:
-    plain = FastAPI()
-    plain.get("/users/{user_id}")(greet)
-
-    with TestClient(make_api(Dependencies())), TestClient(make_api(Dependencies())):
-        with (
-            TestClient(plain) as client,
-            pytest.raises(RuntimeError, match=r"UserService is not connected: start the app with its lifespan"),
-        ):
-            client.get("/users/1")
-
-
-async def overriding_user(db: Database) -> str:
+async def _probe_first(db: Database) -> str:
     return type(db).__name__
 
 
-async def own_user(user: Annotated[str, Depends(overriding_user)]) -> str:
-    return user
+async def _probe_second(db: Database) -> str:
+    return type(db).__name__
 
 
-def test_dependency_overrides_on_two_containers_at_once() -> None:
+def test_two_independent_apps_on_distinct_containers_run_at_once() -> None:
     second = Dependencies()
-    first_app = make_api(Dependencies())
-    second_app = make_api(second)
-    first_app.get("/own")(own_user)
-    second_app.get("/own")(own_user)
-    first_app.dependency_overrides[header_user] = overriding_user
+    second.mock(Database, FakeDatabase())
+    first_app, second_app = make_app(Dependencies()), make_app(second)
+    first_app.get("/who")(_probe_first)
+    second_app.get("/who")(_probe_second)
 
-    with second.override(Database, FakeDatabase()):
-        with TestClient(first_app) as client_a, TestClient(second_app) as client_b:
-            assert client_a.get("/me").json() == "Database"
-            assert client_b.get("/own").json() == "FakeDatabase"
-            assert client_b.get("/me", headers={"X-User-Id": "2"}).json() == "alice"
+    with TestClient(first_app) as client_a, TestClient(second_app) as client_b:
+        assert client_a.get("/who").json() == "Database"
+        assert client_b.get("/who").json() == "FakeDatabase"
 
 
 def test_setup_refuses_foreign_route_class() -> None:
@@ -775,9 +763,12 @@ async def greeting_of(users: UserService) -> str:
 GREETING_DEPENDS: Any = Depends(greeting_of)
 
 
-async def merged_context(request: Request, greeting: str = GREETING_DEPENDS) -> Decimal:
+async def merged_context(request: Request, greeting: str = GREETING_DEPENDS, label: str = "ok") -> Decimal:
     path = request.url.path
     return cast("Decimal", f"{path}: {greeting}")
+
+
+merged_context.__annotations__ = {"request": Request, "greeting": str, "return": "Decimal"}
 
 
 async def with_context(context: Annotated[str, Depends(merged_context)]) -> str:
@@ -828,6 +819,8 @@ def test_dependency_with_a_deferred_unevaluable_hint_still_reaches_its_dependenc
 def test_pydantic_explains_client_type() -> None:
     with pytest.raises(TypeError, match="UserService is a nuke-di client, not a pydantic type"):
         TypeAdapter(UserService)
+    with pytest.raises(TypeError, match="UserService is a nuke-di client, not a pydantic type"):
+        TypeAdapter(Holder).json_schema()
 
 
 class Holder(BaseModel):
@@ -952,10 +945,11 @@ async def chat(websocket: WebSocket, user: Annotated[str, Depends(current_user)]
 
 def test_websocket_endpoint_gets_clients() -> None:
     deps = Dependencies()
+    deps.mock(Database, FakeDatabase())
     app = make_app(deps, dependencies=[Depends(app_audit)])
     app.websocket("/chat", dependencies=[Depends(route_audit)])(chat)
 
-    with deps.override(Database, FakeDatabase()), TestClient(app) as client:
+    with TestClient(app) as client:
         assert chatted(client, "/chat", "2") == "Hello, alice!: Hello, alice!"
 
     assert sorted(events) == ["app audit", "route audit"]
@@ -1015,20 +1009,41 @@ def test_websocket_on_plain_router_explains() -> None:
         router.websocket("/chat")(plain_chat)
 
 
-def contract_app(container: Dependencies, handler: Callable[..., Any]) -> FastAPI:
-    app = make_app(container)
-    app.get("/")(handler)
-    return app
+class _Unreadable(type):
+    @property
+    def __signature__(cls) -> inspect.Signature:
+        raise NameError("name 'Missing' is not defined")
 
 
-@asynccontextmanager
-async def contract_run(app: FastAPI, lifespan: bool) -> AsyncIterator[Callable[[], object]]:
-    if lifespan:
-        with TestClient(app) as client:
-            yield lambda: client.get("/")
-    else:
-        yield lambda: TestClient(app).get("/")
+class Unreadable(metaclass=_Unreadable):
+    def __init__(self, users: UserService) -> None: ...
 
 
-async def test_keeps_the_integration_contract() -> None:
-    await check(_FASTAPI, contract_app, contract_run)
+def test_bind_leaves_an_unreadable_signature_to_the_framework() -> None:
+    assert bind(Unreadable, Dependencies()) == []
+
+
+async def test_running_forgets_the_bindings_when_disconnect_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def handler(users: UserService) -> str:
+        return await users.greet(1)
+
+    async def failing_disconnect() -> None:
+        raise RuntimeError("disconnect failed")
+
+    container = Dependencies()
+    bindings = bind(handler, container)
+    with pytest.raises(RuntimeError, match="disconnect failed"):
+        async with running(container, bindings):
+            monkeypatch.setattr(container, "disconnect", failing_disconnect)
+
+    assert [binding.instance for binding in bindings] == [None]
+
+
+def test_system_exit_during_startup_is_wrapped() -> None:
+    async def failing(exiting: Exiting) -> None: ...
+
+    app = make_app(Dependencies())
+    app.get("/")(failing)
+
+    with pytest.raises(RuntimeError, match=r"nuke-di clients failed to start: 3"), TestClient(app):
+        ...

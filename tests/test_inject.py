@@ -43,13 +43,16 @@ def test_inject_rejects_argument_without_type_hint() -> None:
         cast(Any, Dependencies()).inject(func)
 
 
-def test_inject_allows_untyped_var_arguments() -> None:
+async def test_inject_allows_untyped_var_arguments() -> None:
     def func(*args: Any, inner: InnerDeps, **kwargs: Any) -> InnerDeps:
         return inner
 
     func.__annotations__ = {"inner": InnerDeps, "return": InnerDeps}
 
-    assert Dependencies().inject(func)().__class__ is InnerDeps
+    dep = Dependencies()
+    bound = dep.inject(func)
+    async with dep:
+        assert bound().__class__ is InnerDeps
 
 
 class Request:
@@ -84,15 +87,42 @@ def test_positional_only_client_fails_at_binding() -> None:
     assert not dep.clients
 
 
-def test_plain_arguments_are_still_supplied_by_the_caller() -> None:
+async def test_plain_arguments_are_still_supplied_by_the_caller() -> None:
     def handler(request: Request, inner: InnerDeps) -> int:
         return request.number + inner.number()
 
     dep = Dependencies()
-    assert dep.inject(handler)(Request(4)) == 5
+    bound = dep.inject(handler)
+    async with dep:
+        assert bound(Request(4)) == 5
 
 
-def test_injected_function_is_stale_after_flush() -> None:
+async def test_injected_function_requires_connected_container() -> None:
+    def sync_handler(inner: InnerDeps) -> InnerDeps:
+        return inner
+
+    async def async_handler(inner: InnerDeps) -> InnerDeps:
+        return inner
+
+    dep = Dependencies()
+    with pytest.raises(RuntimeError, match=r"sync_handler.*requires a connected container"):
+        dep.inject(sync_handler)()
+    with pytest.raises(RuntimeError, match=r"async_handler.*requires a connected container"):
+        await dep.inject(async_handler)()
+    with pytest.raises(RuntimeError, match=r"stream.*requires a connected container"):
+        next(dep.inject(stream)())
+    with pytest.raises(RuntimeError, match=r"async_stream.*requires a connected container"):
+        await anext(dep.inject(async_stream)())
+
+    bound_sync = dep.inject(sync_handler)
+    for state in ("connecting", "disconnecting"):
+        dep._state = state
+        with pytest.raises(RuntimeError, match=r"requires a connected container"):
+            bound_sync()
+    dep._state = None
+
+
+async def test_injected_function_is_stale_after_flush() -> None:
     seen: list[InnerDeps] = []
 
     def handler(inner: InnerDeps) -> InnerDeps:
@@ -101,13 +131,15 @@ def test_injected_function_is_stale_after_flush() -> None:
 
     dep = Dependencies()
     bound = dep.inject(handler)
-    first = bound()
-    dep.flush()
+    async with dep:
+        first = bound()
 
     with pytest.raises(RuntimeError, match=r"handler.*inject again"):
         bound()
     assert seen == [first]
-    assert dep.inject(handler)() is not first
+    rebound = dep.inject(handler)
+    async with dep:
+        assert rebound() is not first
 
 
 async def test_injected_coroutine_checks_its_binding_when_awaited() -> None:
@@ -134,7 +166,9 @@ async def test_injected_coroutine_checks_its_binding_when_awaited() -> None:
             await bound()
 
     assert len(seen) == 1
-    assert await dep.inject(handler)() == "default"
+    rebound = dep.inject(handler)
+    async with dep:
+        assert await rebound() == "default"
 
 
 def test_function_without_injected_clients_is_still_callable_after_flush() -> None:
@@ -160,12 +194,13 @@ async def async_stream(inner: InnerDeps) -> AsyncGenerator[int, int | None]:
         yield sent or 2
 
 
-def test_injected_generator_checks_binding_before_first_iteration() -> None:
+async def test_injected_generator_checks_binding_before_first_iteration() -> None:
     dep = Dependencies()
     injected = dep.inject(stream)
     assert inspect.isgeneratorfunction(injected)
-    assert list(injected()) == [1]
-    pending = injected()
+    async with dep:
+        assert list(injected()) == [1]
+    pending = dep.inject(stream)()
     dep.flush()
     with pytest.raises(RuntimeError, match=r"stream.*inject again"):
         next(pending)
@@ -184,27 +219,33 @@ async def test_injected_async_generator_checks_binding_before_first_iteration() 
 async def test_injected_async_generator_forwards_iteration_and_throw() -> None:
     dep = Dependencies()
     injected = dep.inject(async_stream)
-    assert [number async for number in injected()] == [1, 2]
+    async with dep:
+        assert [number async for number in injected()] == [1, 2]
 
-    generator = injected()
-    assert await anext(generator) == 1
-    assert await generator.athrow(LookupError()) == -1
-    await generator.aclose()
+        generator = injected()
+        assert await anext(generator) == 1
+        assert await generator.athrow(LookupError()) == -1
+        await generator.aclose()
 
 
 async def test_injected_async_generator_forwards_sent_values() -> None:
-    generator = Dependencies().inject(async_stream)()
-    assert await anext(generator) == 1
-    assert await generator.asend(7) == 7
-    await generator.aclose()
+    dep = Dependencies()
+    injected = dep.inject(async_stream)
+    async with dep:
+        generator = injected()
+        assert await anext(generator) == 1
+        assert await generator.asend(7) == 7
+        await generator.aclose()
 
 
-def test_inject_validates_clients_declared_in_a_class_constructor() -> None:
+async def test_inject_validates_clients_declared_in_a_class_constructor() -> None:
     class NeedsClient:
         def __init__(self, inner: InnerDeps) -> None:
             self.inner = inner
 
     dep = Dependencies()
-    assert dep.inject(NeedsClient)().inner is dep.resolve(InnerDeps)
+    bound = dep.inject(NeedsClient)
+    async with dep:
+        assert bound().inner is dep.resolve(InnerDeps)
     with pytest.raises(InvalidSignatureError, match="a client cannot be optional"):
         cast(Any, dep).inject(OptionalClient)

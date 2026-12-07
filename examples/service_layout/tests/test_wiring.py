@@ -16,5 +16,6 @@ def test_entrypoint_resolves(entrypoint: Callable[..., object]) -> None:
 
 
 def test_api_starts(global_di: Dependencies) -> None:
-    with global_di.override(Database), TestClient(app) as client:
+    global_di.mock(Database)
+    with TestClient(app) as client:
         assert client.get("/health").json() == "ok"

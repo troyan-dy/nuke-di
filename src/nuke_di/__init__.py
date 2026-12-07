@@ -1,4 +1,3 @@
-from nuke_di._entrypoint import entrypoint
 from nuke_di.core import DI, Dependencies
 from nuke_di.errors import (
     CircularDependencyError,
@@ -20,5 +19,4 @@ __all__ = (
     "DependenciesSettings",
     "InitializeDependencyError",
     "InvalidSignatureError",
-    "entrypoint",
 )

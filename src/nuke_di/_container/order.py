@@ -1,5 +1,8 @@
 import asyncio
+import sysconfig
+import traceback
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 from nuke_di._container.registry import ClientClass
@@ -9,6 +12,11 @@ if TYPE_CHECKING:
     from nuke_di.core import Dependencies
 
 _ClientStep: TypeAlias = Callable[[ClientClass, Client], Coroutine[Any, Any, None]]
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+_PATHS = sysconfig.get_paths()
+_STDLIB = Path(_PATHS["stdlib"]).resolve()
+_PLATSTDLIB = Path(_PATHS["platstdlib"]).resolve()
+_SKIP_ROOTS = (_PACKAGE_ROOT, _STDLIB, _PLATSTDLIB)
 
 
 class LifecycleCancellation:
@@ -64,6 +72,12 @@ class _OrderGate:
             if left == 0:
                 self.ready[consumer].set()
 
+    async def run(self, key: ClientClass, client: Client, step: _ClientStep) -> None:
+        if self.remaining[key]:
+            await self.ready[key].wait()
+        await step(key, client)
+        self.release(key)
+
     def _link_blockers(self, key: ClientClass, blockers: set[ClientClass]) -> None:
         for blocker in blockers:
             self.dependents[blocker].append(key)
@@ -81,19 +95,7 @@ async def in_dependency_order(
 
     async with asyncio.TaskGroup() as group:
         for key, client in clients.items():
-            group.create_task(_step_when_ready(key, client, step, gate))
-
-
-async def _step_when_ready(
-    key: ClientClass,
-    client: Client,
-    step: _ClientStep,
-    gate: _OrderGate,
-) -> None:
-    if gate.remaining[key]:
-        await gate.ready[key].wait()
-    await step(key, client)
-    gate.release(key)
+            group.create_task(gate.run(key, client, step))
 
 
 def dependencies_among(
@@ -127,3 +129,18 @@ async def within(seconds: float, coro: Coroutine[Any, Any, None]) -> None:
         raise TimeoutError
     async with asyncio.timeout(seconds):
         await coro
+
+
+def timeout_location(exc: TimeoutError) -> str | None:
+    cause = exc.__context__
+    if not isinstance(cause, BaseException) or cause.__traceback__ is None:
+        return None
+    frames = []
+    for frame in traceback.extract_tb(cause.__traceback__):
+        resolved = Path(frame.filename).resolve()
+        if not any(resolved.is_relative_to(root) for root in _SKIP_ROOTS):
+            frames.append(frame)
+    if not frames:
+        return None
+    deepest = frames[-1]
+    return f"{Path(deepest.filename).name}:{deepest.lineno} in {deepest.name}"

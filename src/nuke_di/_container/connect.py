@@ -10,6 +10,7 @@ from nuke_di._container.order import (
     connect_client,
     dependencies_among,
     in_dependency_order,
+    timeout_location,
 )
 from nuke_di.errors import ConnectError, ConnectTimeoutError, InitializeDependencyError
 from nuke_di.logs import CONTAINER_LOGGER, client_fields, fields
@@ -75,7 +76,7 @@ class Connect:
             await connect_client(key, client, self._timeout, self._connected)
         except TimeoutError as exc:
             duration = time.perf_counter() - started
-            raise _timeout_failure(name, duration, self._timeout) from exc
+            raise _timeout_failure(name, duration, self._timeout, exc) from exc
         except BaseException as exc:
             failure = self._failure(name, time.perf_counter() - started, exc)
             if failure is None:
@@ -142,9 +143,11 @@ def _log_summary(total: int, duration: float) -> None:
     logger.info("Connected %s in %.2fs", quantity, duration, extra=fields(duration=duration))
 
 
-def _timeout_failure(name: str, duration: float, timeout: float) -> ConnectTimeoutError:
+def _timeout_failure(name: str, duration: float, timeout: float, exc: TimeoutError) -> ConnectTimeoutError:
     seconds = format(timeout, "g")
-    message = f"{name} did not connect within {seconds}s (CONNECT_TIMEOUT_SECONDS)"
+    location = timeout_location(exc)
+    where = "" if location is None else f" (waiting at {location})"
+    message = f"{name} did not connect within {seconds}s (CONNECT_TIMEOUT_SECONDS){where}"
     logger.exception("%s", message, extra=client_fields(name, duration))
     return ConnectTimeoutError(message)
 

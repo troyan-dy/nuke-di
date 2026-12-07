@@ -13,10 +13,8 @@ BOOK = MappingProxyType({"id": 1, "product": "book", "quantity": 2})
 
 def test_create_and_get_order(global_di: Dependencies, tmp_path: Path) -> None:
     db_path = tmp_path / "orders.db"
-    with (
-        global_di.override(Settings, Settings(db_path=str(db_path))),
-        TestClient(app) as client,
-    ):
+    global_di.mock(Settings, Settings(db_path=str(db_path)))
+    with TestClient(app) as client:
         created = client.post("/orders", json={"product": "book", "quantity": 2})
         assert created.status_code == 201
         assert created.json() == BOOK

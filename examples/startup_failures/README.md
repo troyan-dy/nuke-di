@@ -1,7 +1,7 @@
 # Startup failures
 
 What a process does when a dependency is down: a `connect()` that raises, a `connect()` that
-hangs until `CONNECT_TIMEOUT_SECONDS`, the same failure in a `@entrypoint`, and a tree that cannot be
+hangs until `CONNECT_TIMEOUT_SECONDS`, the same failure in a job script, and a tree that cannot be
 built at all. Every case fails fast: the clients that connected are disconnected again, and a job
 exits with code `1`. Retrying is left to whatever restarts the process.
 
@@ -10,9 +10,9 @@ exits with code `1`. Retrying is left to whatever restarts the process.
 | `clients.py`         | `Postgres` that connects, `Kafka` whose `connect()` raises, `Search` that hangs   |
 | `connect_error.py`   | Connects `Orders(pg, kafka)` and catches the `ConnectError`                       |
 | `connect_timeout.py` | Connects `Reports(pg, search)` and catches the `ConnectTimeoutError`              |
-| `job.py`             | A `@entrypoint` that needs `Orders`: exit code `1`                                       |
+| `job.py`             | An async job that needs `Orders`: exit code `1`                                  |
 | `resolution.py`      | Three clients that cannot be built: a non-client argument, no type hint, a cycle |
-| `broken_job.py`      | A `@entrypoint` whose tree cannot be built: exit code `1`, nothing connects              |
+| `broken_job.py`      | An async job whose tree cannot be built: exit code `1`, nothing connects         |
 | `test_startup.py`    | `pytest.raises(ConnectError)` and friends                                         |
 
 ## Run

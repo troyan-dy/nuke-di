@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "nuke-di",
-  "description": "Type-hint based dependency injection for async Python: a dependency is a Client class with connect() / disconnect(); an executable module decorator, FastAPI, Litestar, FastStream, MCP (SDK and FastMCP), aiogram and taskiq integrations, a lifespan for Starlette, Quart and any ASGI app, pytest fixtures.",
+  "description": "Type-hint based dependency injection for async Python: a dependency is a Client class with connect() / disconnect(); first-party FastAPI integration, native framework recipes, and pytest fixtures.",
   "folders": [
     "docs/guide",
     "examples"
@@ -13,14 +13,14 @@
     "llms-full.txt"
   ],
   "rules": [
-    "A dependency is a nuke_di.Client subclass whose __init__ takes its dependencies as type-hinted arguments; the type hint is the only registration.",
-    "Do I/O in async connect() and release it in async disconnect(); __init__ only stores its arguments.",
-    "Wrap a third-party object (an httpx client, a database pool) in a Client that creates it in connect(); there are no provider or factory functions.",
-    "Depend on concrete client classes: there is no bind(Protocol, Impl), no qualifiers and no multibinding; tests swap a client with DI.mock() or DI.override().",
-    "A client lives as long as its container: there are no request or message scopes; open per-request state through a method of a client.",
-    "Build new clients and bind functions before connecting. A connected container can look up an existing client with resolve(). Bind functions again after a flush or disconnect.",
-    "Never retry or wait in connect(): it fails fast and the orchestrator restarts the process.",
-    "Use @entrypoint for an executable module with injected clients or let an application or framework own launch arguments, signals and task supervision. Built-in integrations connect clients for the framework lifespan. For another server, resolve the clients before startup and use async with container to own their lifecycle.",
-    "Register mock() or override() before anything is resolved; check the wiring with mypy and plugins = [\"nuke_di.mypy\"]."
+    "A dependency is a `nuke_di.Client` subclass whose `__init__` takes its dependencies as type-hinted arguments; the type hint is the only registration.",
+    "Do I/O in `async def connect()` and release it in `async def disconnect()`; `__init__` only stores its arguments.",
+    "Wrap a third-party object (an httpx client, a database pool) in a `Client` subclass that creates it in `connect()`; there are no provider or factory functions (ADR-0005).",
+    "Depend on concrete `Client` subclasses: there is no `bind(Protocol, Impl)`, no qualifiers, and no multibinding; swap clients in tests with `mock()` (ADR-0008).",
+    "A client lives as long as its container: there are no per-request or per-message scopes; open per-request state through a method on a client (ADR-0006).",
+    "Build new clients (`resolve()`) and bind callables (`inject()`) before connecting. Call `inject()`-bound callables only inside `async with container:` (while connected), and re-bind after a flush or disconnect.",
+    "Never retry or wait in `connect()`: it fails fast and the orchestrator restarts the process (ADR-0009).",
+    "The application or framework owns CLI arguments, signals, and task supervision. Use `nuke_di.fastapi` (`setup()`, `ClientRouter`, `ClientRoute`) for FastAPI, and native framework lifespans with `async with deps:` for scripts, Starlette, Litestar, FastStream, aiogram, MCP, and taskiq.",
+    "Prefer a fresh `Dependencies()` per test (or the `di` / `global_di` pytest fixtures) and register `mock()` before anything is resolved; verify wiring with a test calling `Dependencies().inject(...)`."
   ]
 }

@@ -4,24 +4,18 @@
 [![Python](https://img.shields.io/pypi/pyversions/nuke-di)](https://pypi.org/project/nuke-di/)
 [![CI](https://github.com/troyan-dy/nuke-di/actions/workflows/ci.yml/badge.svg)](https://github.com/troyan-dy/nuke-di/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/development.md)
-[![License](https://img.shields.io/pypi/l/nuke-di)](LICENSE)
+[![License](https://img.shields.io/pypi/l/nuke-di)](https://github.com/troyan-dy/nuke-di/blob/master/LICENSE)
 
-The simplest dependency injection for async Python projects.
+Predictable, type-hint based dependency injection and async lifecycle management for Python.
 
-Dependencies are declared with plain type hints. `nuke-di` builds the dependency tree,
-creates every client once and drives its async lifecycle: `connect()` on startup and
-`disconnect()` on shutdown. Every client starts as soon as its own dependencies have
-connected, concurrently with every other client that is ready.
+Dependencies are plain subclasses of `Client` with type-hinted `__init__` parameters and async
+`connect()` / `disconnect()` hooks. `nuke-di` builds the dependency tree once, connects every
+client concurrently as soon as its own dependencies are ready, and disconnects them in reverse order.
 
-FastAPI, Litestar, FastStream and aiogram handlers, MCP tools and taskiq tasks take clients
-by type hint. An optional `@entrypoint` runs an async function when its module is executed.
+It has no runtime dependencies and includes a first-party FastAPI integration plus short native
+recipes for scripts, workers, and other async frameworks.
 
-It was extracted from the DI layer of a production Python microservice framework
-and has no runtime dependencies.
-
-- [Installation](#installation) · [Quick start](#quick-start) · [Principles](#principles) · [Performance](#performance)
-- Examples: [an executable module](#an-executable-module) · [FastAPI](#fastapi)
-- [Documentation](#documentation)
+- [Installation](#installation) · [Quick start](#quick-start) · [Principles](#principles) · [FastAPI](#fastapi) · [Performance](#performance) · [Documentation](#documentation)
 
 ## Installation
 
@@ -81,54 +75,111 @@ database: disconnected
 
 What happened:
 
-1. `DI.inject(handler)` read the type hints of `handler`, found the client `UserService`, saw
-   that it needs a `Database` in its `__init__` and built both. `user_id: int` is not a
-   client, so it stays a regular argument.
-2. `async with DI` called `connect()` on every client it built, dependencies first.
-3. `injected(42)` called `handler(42, users=<UserService>)`.
-4. Leaving the `async with` block called `disconnect()` in reverse order.
+1. `DI.inject(handler)` read the type hints of `handler`, found `UserService`, saw that it needs
+   `Database` in `__init__`, and built both. `user_id: int` is not a `Client`, so the caller still
+   passes it.
+2. `async with DI` connected every client, dependencies first, and disconnected them in reverse
+   order on exit. Calling `injected(42)` outside `async with DI` raises `RuntimeError` so
+   unconnected clients never leak silently.
+3. Every `Client` in a container is a singleton for the lifetime of that container.
 
 ## Principles
 
-- **A dependency is a class.** A subclass of `Client` with a type-hinted `__init__` and async
-  `connect()` / `disconnect()` is the whole model: no providers, no modules, no registration, no
-  scopes to configure. A third-party object becomes a dependency by wrapping it in such a class.
+- **One dependency model.** A `Client` subclass with type-hinted `__init__` and async
+  `connect()` / `disconnect()` is the entire registration API: no provider functions, no modules,
+  no qualifiers, no scopes. Wrap third-party objects in a `Client` subclass.
 - **Type hints are the wiring.** A client asks for its dependencies in `__init__`, a function in
-  its signature. Nothing else names them, so renaming or adding a dependency is an ordinary refactoring.
-- **Concurrent startup, ordered shutdown.** A client connects as soon as its own dependencies have,
-  concurrently with every other client that is ready, so a slow client holds back only the clients that
-  need it. They disconnect in reverse, and a failing `disconnect()` does not stop the others.
-- **Fail fast.** A tree that cannot be built fails before anything connects, naming the argument and
-  the path to it, and `mypy` with the
-  [plugin](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/clients.md#checking-the-tree-with-mypy)
-  reports the same error before the process starts. A client that cannot connect stops the
-  application once the connected ones are disconnected. There are no retries: restarting is the
-  orchestrator's job.
-- **Tests replace, they do not rewire.** `mock()` and `override()` put a fake in place of a client
-  for one test; the code under test does not change.
-- **No runtime dependencies.** The core uses only the standard library; the framework
-  integrations are extras.
+  its signature. Nothing else names them.
+- **Concurrent startup, ordered shutdown.** Each client connects as soon as its own dependencies
+  have, concurrently with every other ready client. A failing `connect()` rolls back already
+  connected clients; a failing `disconnect()` does not stop the others.
+- **Fail fast and visibly.** Invalid signatures and cycles fail before any I/O starts. Timeouts
+  report the deepest user await frame when available. There are no connect retries: restarting is
+  the orchestrator's job.
+- **Tests swap clients before wiring.** Create a fresh `Dependencies()` per test (or use the `di`
+  pytest fixture) and call `deps.mock(Database, FakeDatabase())` before `resolve()` / `inject()`.
+- **Pure Python.** Zero runtime dependencies in the core; `fastapi` is an optional extra.
 
-How a startup goes, on the example of the
-[Clients guide](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/clients.md#connect-order): `Consumer` needs
-only `Kafka`, so it does not wait for the slow `Postgres`, and the startup takes as long as its longest chain of
-dependencies.
+**Not for you if:** you want per-request DI scopes (`Depends` / `dishka`), interface-to-implementation
+binding (`bind(Protocol, Impl)`), or sync-only injection (`injector`).
 
 ![Six clients connecting by their own dependencies: Consumer and Http start once Kafka and Redis have connected, the startup takes 0.35s](https://raw.githubusercontent.com/troyan-dy/nuke-di/66f74f76407da320cfc97ef22b761d85e298eddd/docs/connect-now.svg)
 
+## FastAPI
+
+Path operations and FastAPI `Depends()` functions take clients directly by type hint:
+
+```bash
+pip install "nuke-di[fastapi]"
+```
+
+```python
+# app/api.py
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Header
+
+from app.clients import Database, UserService
+from nuke_di import DI, Dependencies
+from nuke_di.fastapi import setup
+
+
+async def get_user(user_id: int, users: UserService) -> str:
+    return await users.greet(user_id)
+
+
+async def current_user(x_user_id: Annotated[int, Header()], db: Database) -> str:
+    return await db.fetch_user(x_user_id)
+
+
+async def me(user: Annotated[str, Depends(current_user)]) -> str:
+    return user
+
+
+def create_app(container: Dependencies = DI) -> FastAPI:
+    app = FastAPI()
+    setup(app, container)  # before routes: connects clients on startup, disconnects on shutdown
+    app.add_api_route("/users/{user_id}", get_user)
+    app.add_api_route("/me", me)
+    return app
+
+
+app = create_app()
+```
+
+Importing the module builds nothing, so each test passes a fresh container with `mock()`:
+
+```python
+# tests/test_api.py
+from fastapi.testclient import TestClient
+
+from app.api import create_app
+from app.clients import Database
+from nuke_di import Dependencies
+
+
+class FakeDatabase(Database):
+    async def fetch_user(self, user_id: int) -> str:
+        return "alice"
+
+
+def test_get_user() -> None:
+    deps = Dependencies()
+    deps.mock(Database, FakeDatabase())
+    with TestClient(create_app(deps)) as client:
+        assert client.get("/users/1").json() == "Hello, alice!"
+        assert client.get("/me", headers={"X-User-Id": "7"}).json() == "alice"
+```
+
+Routers (`ClientRouter`), websockets, app lifespans, and Strawberry GraphQL are covered in
+[FastAPI](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/fastapi.md). For Starlette,
+Litestar, FastStream, aiogram, MCP, taskiq, and CLI scripts, see
+[Recipes](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/recipes.md).
+
 ## Performance
 
-With real connections the cost of a startup is the waiting, and the structure of the tree decides it. The
-backend of a product page: an API, four features, and every feature four connections of 100–300 ms, 21 clients:
-
-![A product page of 21 clients: connections, features and the API. nuke-di and dependency-injector start them in 0.34 s, dishka and wireup in 3.41 s](https://raw.githubusercontent.com/troyan-dy/nuke-di/c402c5086426dc28c0886f62656fcf9d901c5de8/docs/product-page.svg)
-
-`nuke-di` connects every client as soon as its own dependencies have, so the startup takes the longest chain,
-0.34 s. dishka and wireup connect one client after another within a `get()`: 3.41 s, ten times as long, and the
-wider the tree, the larger the gap. Gathering the four features by hand brings wireup down
-to 0.95 s, and dishka too once its lock is off, which then builds a client that two features share twice.
-dependency-injector starts as fast once every client is a `Resource` written by hand, and stops layer by layer, every layer waiting for its slowest client: 0.66 s against 0.37 s, since `Checkout`
-and `EventsProducer`, which take 300 ms each to stop, are in different layers. injector has no async lifecycle.
+`nuke-di` connects independent branches concurrently, so startup wall time matches the longest
+dependency chain rather than the sum of all client connections:
 
 ```console
 $ uv run --group compare python benchmarks/compare.py --only connect --summary
@@ -143,185 +194,23 @@ nuke-di 1.14.3 · dishka 1.10.1 · wireup 2.12.1 · dependency-injector 4.49.1 �
 | Shutdown: the product page               | **365 ms**  | 850 ms (2.3×)  | 850 ms (2.3×)  | 657 ms (1.8×)       | —        |
 ```
 
-None of the three connects anything when its container is created: unless the application gets the root
-at startup, its first request waits for the connections and fails with them. `nuke-di` connects every client
-in `async with DI`, and a client that cannot connect stops the startup.
-
-`benchmarks/compare.py` runs the same trees of clients through dishka, wireup, dependency-injector and
-injector, each registering the same classes its own way: a cold container with the root resolved, on
-classes new to the process, the root again, and one FastAPI request through each library's integration:
-
-```console
-$ uv run --group compare python benchmarks/compare.py --size 100 --summary
-nuke-di 1.11.1 · CPython 3.11.7 · macOS-26.6.2-arm64-arm-64bit · commit 6c2ae10 · N = 100 · 20 repeats
-nuke-di 1.11.1 · dishka 1.10.1 · wireup 2.12.1 · dependency-injector 4.49.1 · injector 0.24.0
-
-| Lower is better                                          | nuke-di        | dishka          | wireup          | dependency-injector | injector        |
-|----------------------------------------------------------|---------------:|----------------:|----------------:|--------------------:|----------------:|
-| Cold start: a container and a tree of 100 clients        | **541 µs**     | 12.9 ms (23.8×) | 20.0 ms (37.0×) | 1.05 ms (1.9×)      | 1.34 ms (2.5×)  |
-| Cold start: the same 100 clients with string annotations | 1.27 ms (1.2×) | 13.7 ms (12.6×) | 21.4 ms (19.6×) | **1.09 ms**         | 1.47 ms (1.3×)  |
-| A cached root                                            | 94.1 ns (2.5×) | 261 ns (7.1×)   | 92.6 ns (2.5×)  | **37.0 ns**         | 1.18 µs (31.9×) |
-| A FastAPI request with a client                          | **103 µs**     | 107 µs (1.0×)   | 206 µs (2.0×)   | 221 µs (2.2×)       | —               |
-```
-
-![nuke-di against other DI libraries: lower is better](https://raw.githubusercontent.com/troyan-dy/nuke-di/master/docs/benchmarks/compare.png)
-
-So, is `nuke-di` the fastest? At building a tree with real type hints and at a FastAPI request, yes:
-dependency-injector and injector take 2–2.5 times as long for the tree, dishka and wireup 24–37 times as
-long, for validating the graph when the container is created, and wireup and dependency-injector twice as
-long per request. With string annotations dependency-injector, which reads no annotation, is ahead by a fifth.
-On a cached root `nuke-di` is level with wireup, and the Cython `get()` of dependency-injector wins by about
-50 ns, a difference no application notices.
-
-On its own, `resolve()` costs 3.5–6.3 µs per client, so a tree of 1000 clients is built in under 5.5 ms,
-and `connect()` adds 13–18 µs per client. [docs/benchmarks.md](https://github.com/troyan-dy/nuke-di/blob/master/docs/benchmarks.md) explains every
-scenario, records the baseline on Python 3.11–3.14 and has the whole comparison with its method.
-
-## An executable module
-
-```python
-# report.py
-from nuke_di import Client, entrypoint
-
-
-class Reports(Client):
-    async def publish(self) -> None:
-        print("Report published")
-
-
-@entrypoint
-async def main(reports: Reports) -> None:
-    await reports.publish()
-```
-
-```console
-$ python -m report
-Report published
-```
-
-The decorator resolves the function's clients, connects them, runs the function and disconnects
-the clients on exit. A normal import leaves the function available for a test or another caller.
-See [Executable modules](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/workers-and-jobs.md)
-for migration and an explicit `main()` with application-owned arguments.
-
-## FastAPI
-
-A path operation takes a client by its type hint, with no `Depends` and no `inject()` per handler.
-`app/clients.py` holds the `Database` and `UserService` classes of the [Quick start](#quick-start), without its
-`main()`:
-
-```bash
-pip install "nuke-di[fastapi]"
-```
-
-```python
-# app/api.py
-from typing import Annotated
-
-from fastapi import Depends, FastAPI, Header
-
-from app.clients import Database, UserService
-from nuke_di.fastapi import setup
-
-app = FastAPI()
-setup(app)  # before the routes: clients connect on startup, disconnect on shutdown
-
-
-@app.get("/users/{user_id}")
-async def get_user(user_id: int, users: UserService) -> str:
-    return await users.greet(user_id)
-
-
-async def current_user(x_user_id: Annotated[int, Header()], db: Database) -> str:
-    return await db.fetch_user(x_user_id)
-
-
-@app.get("/me")
-async def me(user: Annotated[str, Depends(current_user)]) -> str:
-    return user
-```
-
-```console
-$ uvicorn app.api:app
-INFO:     Started server process [55625]
-INFO:     Waiting for application startup.
-database: connected
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-INFO:     127.0.0.1:51602 - "GET /users/42 HTTP/1.1" 200 OK
-INFO:     127.0.0.1:51604 - "GET /me HTTP/1.1" 200 OK
-^C
-INFO:     Shutting down
-INFO:     Waiting for application shutdown.
-database: disconnected
-INFO:     Application shutdown complete.
-INFO:     Finished server process [55625]
-```
-
-```console
-$ curl localhost:8000/users/42
-"Hello, user-42!"
-$ curl localhost:8000/me -H "X-User-Id: 7"
-"user-7"
-```
-
-The clients connect on startup and disconnect on shutdown, and a dependency such as `current_user` takes
-clients the same way. Importing the app builds nothing, so a test replaces a client before `TestClient`
-starts it:
-
-```python
-# tests/test_api.py
-from fastapi.testclient import TestClient
-
-from app.api import app
-from app.clients import Database
-from nuke_di import DI
-
-
-class FakeDatabase(Database):
-    async def fetch_user(self, user_id: int) -> str:
-        return "alice"
-
-
-def test_get_user() -> None:
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
-        assert client.get("/users/1").json() == "Hello, alice!"
-        assert client.get("/me", headers={"X-User-Id": "7"}).json() == "alice"
-```
-
-```console
-$ pytest -q tests/test_api.py
-.                                                                        [100%]
-1 passed in 0.23s
-```
-
-Routers, websockets and the app's own lifespan are covered in [FastAPI](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/fastapi.md);
-[Litestar](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/litestar.md), [FastStream](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/faststream.md), [MCP servers](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/mcp.md), [aiogram](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/aiogram.md) and [taskiq](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/taskiq.md) work the same way.
+See [Benchmarks](https://github.com/troyan-dy/nuke-di/blob/master/docs/benchmarks.md) for cold/warm
+resolution timings, methodology, and comparisons across Python 3.11–3.14.
 
 ## Documentation
 
-- [Clients](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/clients.md): `Client`, the lifecycle, dataclass clients,
-  connect order, connect and resolution errors
-- [The container](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/container.md): `Dependencies` and the global `DI`, `resolve()`, `inject()`,
-  `mock()`, `override()`
-- [Lifecycle guarantees](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/lifecycle.md): ordering,
-  failures, cancellation and their regression tests
-- [Executable modules](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/workers-and-jobs.md): `@entrypoint`, explicit process control and migration from 2.x
-- Frameworks: [FastAPI](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/fastapi.md), [Litestar](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/litestar.md),
-  [FastStream](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/faststream.md), [MCP servers](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/mcp.md) on the SDK and on FastMCP, [aiogram](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/aiogram.md),
-  [taskiq](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/taskiq.md), [Starlette, Quart and any ASGI app](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/asgi.md),
-  and [servers with an explicit lifespan](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/servers-in-workers.md)
-- [Testing](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/testing.md): `mock()`, `override()`, the pytest fixtures, checking the wiring
+- [Clients](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/clients.md): `Client`, the lifecycle, dataclass clients, connect order, supported annotation shapes, and timeout diagnostics
+- [The container](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/container.md): `Dependencies` and `DI`, `resolve()`, `inject()`, `mock()`, `flush()`, and thread safety
+- [Lifecycle guarantees](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/lifecycle.md): ordering, failures, cancellation, and regression tests
+- [Recipes](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/recipes.md): third-party wrappers, configuration, per-request state, CLI scripts, Starlette, Litestar, FastStream, aiogram, MCP, and taskiq
+- [FastAPI](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/fastapi.md): `setup()`, `ClientRouter`, websockets, app factories, and Strawberry GraphQL
+- [Testing](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/testing.md): fresh containers, `mock()`, the `di` and `global_di` pytest fixtures, and wiring checks
 - [Configuration](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/configuration.md): client timeouts and the disconnect deadline
 - [Errors](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/errors.md): every exception and when it is raised
-- [Examples](https://github.com/troyan-dy/nuke-di/blob/master/examples/README.md): runnable scenarios, from a one-off script and a queue worker
-  to FastAPI, Litestar, FastStream, aiogram, taskiq, Starlette, an MCP server and a whole service, each with its output
-  and tests
-- [Benchmarks](https://github.com/troyan-dy/nuke-di/blob/master/docs/benchmarks.md): every scenario, the baseline on Python 3.11–3.14 and the comparison
-  with other libraries
-- [Coding agents](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/agents.md): the Agent Skill, a block for `AGENTS.md`,
-  [`llms.txt`](https://raw.githubusercontent.com/troyan-dy/nuke-di/master/llms.txt), Context7
-- [Development](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/development.md): the checks, coverage and releases
+- [Coding agents](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/agents.md): the Agent Skill, `AGENTS.md` block, `llms.txt`, and Context7
+- [Development](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/development.md): lint, 100% branch coverage, and releases
+- [Examples](https://github.com/troyan-dy/nuke-di/blob/master/examples/README.md): runnable end-to-end applications with outputs and tests
+- [Benchmarks](https://github.com/troyan-dy/nuke-di/blob/master/docs/benchmarks.md): cold/warm resolution, connect timing, and library comparisons
 
 ## License
 

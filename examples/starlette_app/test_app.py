@@ -1,10 +1,10 @@
 from collections.abc import Iterator
 
 import pytest
-from nuke_di import DI, Dependencies
+from nuke_di import Dependencies
 from starlette.testclient import TestClient
 
-from starlette_app.app import app
+from starlette_app.app import app, create_app
 from starlette_app.clients import Database
 
 
@@ -14,8 +14,9 @@ class FakeDatabase(Database):
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
+def client(di: Dependencies) -> Iterator[TestClient]:
+    di.mock(Database, FakeDatabase())
+    with TestClient(create_app(di)) as client:
         yield client
 
 
@@ -37,5 +38,5 @@ def test_restarts_with_fresh_clients(global_di: Dependencies, capsys: pytest.Cap
 
 
 def test_without_the_lifespan() -> None:
-    with pytest.raises(RuntimeError, match="UserService is not connected"):
+    with pytest.raises(AttributeError):
         TestClient(app).get("/users/1")

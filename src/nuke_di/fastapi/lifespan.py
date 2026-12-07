@@ -1,17 +1,19 @@
 import weakref
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from nuke_di._integration.binding import Binding
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
+
+if TYPE_CHECKING:
+    from nuke_di.fastapi.bindings import Binding
 
 _MARK_ATTR: Final = "__nuke_di__"
 
 
 @asynccontextmanager
-async def running(container: Dependencies, bindings: list[Binding]) -> AsyncIterator[None]:
+async def running(container: Dependencies, bindings: list["Binding"]) -> AsyncIterator[None]:
     _refuse_busy(container, bindings)
     await _start(container, bindings)
     try:
@@ -23,7 +25,7 @@ async def running(container: Dependencies, bindings: list[Binding]) -> AsyncIter
 def wrap_lifespan(
     original: Callable[..., Any],
     container: Dependencies,
-    bindings: Callable[[], list[Binding]],
+    bindings: Callable[[], list["Binding"]],
 ) -> Callable[..., Any]:
     if getattr(original, _MARK_ATTR, False):
         raise TypeError("setup() was already called for this app")
@@ -37,7 +39,7 @@ def wrap_lifespan(
     return wrapper
 
 
-def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
+def _refuse_busy(container: Dependencies, bindings: list["Binding"]) -> None:
     if container.connected:
         raise RuntimeError("nuke-di clients failed to start: the container is already connected")
     busy = next((binding for binding in bindings if binding.instance is not None), None)
@@ -48,7 +50,7 @@ def _refuse_busy(container: Dependencies, bindings: list[Binding]) -> None:
         )
 
 
-async def _start(container: Dependencies, bindings: list[Binding]) -> None:
+async def _start(container: Dependencies, bindings: list["Binding"]) -> None:
     try:
         await _connect(container, bindings)
     except BaseException as exc:
@@ -59,14 +61,14 @@ async def _start(container: Dependencies, bindings: list[Binding]) -> None:
         raise
 
 
-async def _connect(container: Dependencies, bindings: list[Binding]) -> None:
+async def _connect(container: Dependencies, bindings: list["Binding"]) -> None:
     for binding in bindings:
         binding.instance = container.resolve(binding.client_class)
         binding.container = weakref.ref(container)
     await container.connect()
 
 
-async def _stop(container: Dependencies, bindings: list[Binding]) -> None:
+async def _stop(container: Dependencies, bindings: list["Binding"]) -> None:
     try:
         await container.disconnect()
     except BaseException:
@@ -75,6 +77,6 @@ async def _stop(container: Dependencies, bindings: list[Binding]) -> None:
     _forget(bindings)
 
 
-def _forget(bindings: list[Binding]) -> None:
+def _forget(bindings: list["Binding"]) -> None:
     for binding in bindings:
         binding.instance = None
