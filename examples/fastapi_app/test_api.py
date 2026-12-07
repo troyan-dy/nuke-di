@@ -2,7 +2,7 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from nuke_di import DI
+from nuke_di import Dependencies
 
 from fastapi_app.api import app
 from fastapi_app.clients import Database
@@ -18,8 +18,9 @@ class FakeDatabase(Database):
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
+def client(global_di: Dependencies) -> Iterator[TestClient]:
+    global_di.mock(Database, FakeDatabase())
+    with TestClient(app) as client:
         yield client
 
 

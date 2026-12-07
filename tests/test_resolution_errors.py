@@ -248,10 +248,12 @@ def test_inject_wraps_unresolvable_forward_reference() -> None:
         Dependencies().inject(handler)
 
 
-def test_inject_class_is_not_part_of_a_cycle() -> None:
-    injected = Dependencies().inject(Handler)
+async def test_inject_class_is_not_part_of_a_cycle() -> None:
+    deps = Dependencies()
+    injected = deps.inject(Handler)
 
-    assert isinstance(injected().clients["feed"].handler, Handler)
+    async with deps:
+        assert isinstance(injected().clients["feed"].handler, Handler)
 
 
 def test_callable_and_empty_tuple_are_named_as_written() -> None:

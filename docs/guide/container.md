@@ -15,13 +15,12 @@ their instances. Create a fresh container when a separate lifecycle is needed.
 | `disconnect()` | Disconnect each client after its consumers and clear the resolved clients. |
 | `async with` | Connect on entry and disconnect on exit. |
 | `mock(client_class, new=None)` | Register a Replacement before the client is resolved. It lasts until the next flush. |
-| `override(client_class, new=None)` | Register a Replacement for a `with` block. See [Testing](testing.md). |
-| `flush()` | Forget resolved clients while disconnected. Active overrides retain their Replacements. |
+| `flush()` | Forget resolved clients and Replacements while disconnected. |
 
 Resolve clients and bind callables before startup. During startup and while connected, `resolve()`
 can return an existing client or Replacement, preserving its type. Asking for a new client in
 either state raises `RuntimeError`. Wait for startup to finish before using a client's resources.
-`inject()`, `mock()`, `override()` and `flush()` require a disconnected container.
+`inject()`, `mock()` and `flush()` require a disconnected container.
 While disconnecting, `connected` remains true until cleanup clears the registry, and every
 `resolve()` call raises `RuntimeError`.
 See [Lifecycle guarantees](lifecycle.md) for failures and cancellation.
@@ -49,17 +48,19 @@ async def main() -> None:
 ```
 
 An injected callable preserves the function's return type and whether an async function must
-be awaited. The mypy plugin also checks the remaining parameters. Each regular parameter needs
-a type hint, and the caller still supplies non-client arguments. Client parameters must use a
-concrete client type and accept keyword arguments. See [signature errors](clients.md#when-the-tree-cannot-be-built).
+be awaited. Each regular parameter needs a type hint, and the caller still supplies non-client
+arguments. Client parameters must use a concrete client type and accept keyword arguments.
+See [signature errors](clients.md#when-the-tree-cannot-be-built).
 
-When `flush()` or `disconnect()` clears the resolved clients, a callable that holds any of
-those clients raises `RuntimeError` before it runs. A coroutine checks this when awaited,
-and a generator checks when iteration starts. Bind the function again with `inject()` before reconnecting. The callable can still be used
-before the first connect, for example with test Replacements.
+Calling a bound callable that captures at least one client before `connect()` raises `RuntimeError`
+so unconnected clients never reach application code silently. When `flush()` or `disconnect()` clears
+the resolved clients, calling that previously bound callable also raises `RuntimeError`. A coroutine
+checks this when awaited, and a generator checks when iteration starts. Bind the function again with
+`inject()` before the next start. Callables whose parameters include no clients keep working without
+a connected container.
 
 The container is safe to resolve from several threads: one lock per container serializes `resolve`,
-`inject`, `mock`, `override` and `flush`, so a singleton asked for by two threads at once is built once.
+`inject`, `mock` and `flush`, so a singleton asked for by two threads at once is built once.
 `connect()` and `disconnect()` belong to one event loop.
 
 ```python

@@ -1,6 +1,5 @@
 import os
 import re
-import shlex
 import subprocess
 import sys
 from collections import Counter
@@ -43,12 +42,15 @@ FASTAPI_LIFESPAN_CHECK: Final = (
     "    assert client.get('/users/42').json() == 'Hello, user-42!'\n"
     "    assert client.get('/me', headers={'X-User-Id': '7'}).json() == 'user-7'\n"
 )
-IMPORT_CHECK: Final = (
-    "import inspect, report; "
-    "from nuke_di import DI; "
-    "assert not DI.clients; "
-    "assert inspect.iscoroutinefunction(report.main); "
-    "print('import-ok')"
+STARLETTE_CHECK: Final = (
+    "from fastapi.testclient import TestClient\n"
+    "from nuke_di import Dependencies\n"
+    "from app.clients import UserService\n"
+    "from starlette_recipe import create_app\n"
+    "deps = Dependencies()\n"
+    "app = create_app(deps)\n"
+    "with TestClient(app) as client:\n"
+    "    assert client.get('/users/42').json() == 'Hello, user-42!'\n"
 )
 
 
@@ -216,7 +218,7 @@ def test_clients_connect_failure_rollback(tmp_path: Path) -> None:
     assert collapse_traceback(completed.stdout) == expected
 
 
-def test_testing_guide_override(tmp_path: Path) -> None:
+def test_testing_guide_mock(tmp_path: Path) -> None:
     lay_out_quick_start(tmp_path)
     source, _ = paired_output("testing", "# test_greet.py")
     write_module(tmp_path, "test_greet.py", QUICK_START_IMPORTS + source)
@@ -224,7 +226,7 @@ def test_testing_guide_override(tmp_path: Path) -> None:
     completed = run_pytest(tmp_path, "-q", "-s", "-p", "no:nuke_di", "test_greet.py")
 
     assert completed.returncode == 0, completed.stdout
-    for line in ("Hello, alice!", "after the block: {}", "Hello, bob!", "2 passed"):
+    for line in ("Hello, alice!", "after disconnect: {}", "Hello, bob!", "2 passed"):
         assert line in completed.stdout
     assert "database: connected" not in completed.stdout
 
@@ -246,33 +248,14 @@ def test_testing_guide_fixtures(tmp_path: Path) -> None:
         assert line in completed.stdout
 
 
-def test_readme_entrypoint_module(tmp_path: Path) -> None:
-    source, expected = paired_output(None, "# report.py")
-    write_module(tmp_path, "report.py", source)
-
-    assert_clean_stdout(run_python(tmp_path, "-m", "report"), expected)
-    assert_clean_stdout(run_python(tmp_path, "-c", IMPORT_CHECK), "import-ok\n")
-
-
-def test_workers_entrypoint_and_wiring(tmp_path: Path) -> None:
-    _, clients_block = find_block("workers-and-jobs", "# app/clients.py")
-    _, report_block = find_block("workers-and-jobs", "# app/report.py")
+def test_testing_guide_wiring(tmp_path: Path) -> None:
+    lay_out_quick_start(tmp_path)
     _, wiring_block = find_block("testing", "# test_wiring.py")
-    write_module(tmp_path, "app/clients.py", clients_block.body)
-    write_module(tmp_path, "app/report.py", report_block.body)
     write_module(tmp_path, "test_wiring.py", wiring_block.body)
-
-    assert_clean_stdout(run_python(tmp_path, "-m", "app.report"), "Report published for today\n")
 
     wired = run_pytest(tmp_path, "-q", "-p", "no:nuke_di", "test_wiring.py")
     assert wired.returncode == 0, wired.stdout
     assert "1 passed" in wired.stdout
-
-
-def lay_out_blocks(root: Path, specs: Iterable[ModuleBlock]) -> None:
-    for spec in specs:
-        _, block = find_block(spec.page, spec.marker)
-        write_module(root, spec.relative, block.body)
 
 
 def require_http_testclient(framework: str) -> None:
@@ -281,13 +264,24 @@ def require_http_testclient(framework: str) -> None:
         pytest.skip("requires httpx2 or httpx")
 
 
-def test_workers_explicit_main(tmp_path: Path) -> None:
-    _, clients_block = find_block("workers-and-jobs", "# app/clients.py")
-    _, cli_block = find_block("workers-and-jobs", "import argparse")
-    write_module(tmp_path, "app/clients.py", clients_block.body)
+def test_recipes_cli_script(tmp_path: Path) -> None:
+    _, cli_block = find_block("recipes", "# app/report.py")
     script = write_module(tmp_path, "run_report.py", cli_block.body)
 
     assert_clean_stdout(run_python(tmp_path, str(script), "2026-12-05"), "Report published for 2026-12-05\n")
+
+
+def test_recipes_starlette(tmp_path: Path) -> None:
+    require_http_testclient("starlette")
+    _, clients_block = find_block("fastapi", "# app/clients.py")
+    _, starlette_block = find_block("recipes", "from starlette.applications import Starlette")
+    write_module(tmp_path, "app/clients.py", clients_block.body)
+    write_module(tmp_path, "starlette_recipe.py", f"from app.clients import UserService\n{starlette_block.body}")
+
+    assert_clean_stdout(
+        run_python(tmp_path, "-c", STARLETTE_CHECK),
+        "database: connected\ndatabase: disconnected\n",
+    )
 
 
 def test_fastapi_guide(tmp_path: Path) -> None:
@@ -309,40 +303,3 @@ def test_fastapi_guide(tmp_path: Path) -> None:
         run_python(tmp_path, "-c", FASTAPI_LIFESPAN_CHECK),
         "database: connected\ndatabase: disconnected\n",
     )
-
-
-def test_asgi_starlette_guide(tmp_path: Path) -> None:
-    require_http_testclient("starlette")
-    lay_out_blocks(
-        tmp_path,
-        (
-            ModuleBlock("fastapi", "# app/clients.py", "app/clients.py"),
-            ModuleBlock("asgi", "# app/starlette_api.py", "app/starlette_api.py"),
-            ModuleBlock("asgi", "# tests/test_starlette_api.py", "tests/test_starlette_api.py"),
-        ),
-    )
-
-    tested = run_pytest(tmp_path, "-q", "-s", "-p", "no:nuke_di", "tests/test_starlette_api.py")
-    assert tested.returncode == 0, tested.stdout
-    assert "1 passed" in tested.stdout
-
-    _, missing_lifespan = find_block("asgi", "TestClient(app).get('/users/1')", language="console")
-    command_lines = missing_lifespan.body.splitlines()
-    tokens = shlex.split(command_lines[0].removeprefix("$ "))
-    assert tokens[:2] == ["python", "-c"]
-    failed = run_python(tmp_path, "-c", tokens[2])
-    assert failed.returncode != 0
-    assert failed.stderr.splitlines()[-1] == command_lines[-1]
-
-
-def test_taskiq_guide(tmp_path: Path) -> None:
-    pytest.importorskip("taskiq")
-    _, clients_block = find_block("fastapi", "# app/clients.py")
-    _, tasks_block = find_block("taskiq", "broker = InMemoryBroker()")
-    assert tasks_block.body.startswith("# app/tasks.py\n")
-    main_source, expected = paired_output("taskiq", "# app/main.py")
-    write_module(tmp_path, "app/clients.py", clients_block.body)
-    write_module(tmp_path, "app/tasks.py", tasks_block.body)
-    write_module(tmp_path, "app/main.py", main_source)
-
-    assert_clean_stdout(run_python(tmp_path, "-m", "app.main"), expected)

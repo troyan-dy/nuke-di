@@ -39,7 +39,7 @@ llms = load()
 BLOB_URL, RAW_URL = llms.BLOB_URL, llms.RAW_URL
 
 
-@pytest.mark.parametrize("name", ["llms.txt", "llms-full.txt"])
+@pytest.mark.parametrize("name", ["llms.txt", "llms-full.txt", "context7.json", "docs/guide/agents.md"])
 def test_generated_files_are_up_to_date(name: str) -> None:
     generated = llms.outputs()[name]
     assert (ROOT / name).read_text(encoding="utf-8") == generated, (
@@ -82,8 +82,8 @@ def test_full_text_has_no_relative_links() -> None:
     [
         ("./", "README.md", BLOB_URL),
         (".", "README.md", BLOB_URL),
-        ("../../README.md#quick-start", "docs/guide/mcp.md", f"{BLOB_URL}README.md#quick-start"),
-        ("./a/../b.md", "docs/guide/mcp.md", f"{BLOB_URL}docs/guide/b.md"),
+        ("../../README.md#quick-start", "docs/guide/recipes.md", f"{BLOB_URL}README.md#quick-start"),
+        ("./a/../b.md", "docs/guide/recipes.md", f"{BLOB_URL}docs/guide/b.md"),
         ("#install", "README.md", f"{BLOB_URL}README.md#install"),
         ("https://example.com/", "README.md", "https://example.com/"),
     ],
@@ -141,3 +141,22 @@ def test_context7_indexes_existing_folders() -> None:
     for folder in config["folders"]:
         assert (ROOT / folder).is_dir(), folder
     assert len(config["description"]) <= 500
+
+
+def test_parse_rules_joins_wrapped_bullets_and_rejects_non_bullets() -> None:
+    rules_module = sys.modules["llms_rules"]
+    sample = "## Canonical rules\n\n- First rule\n  continued on next line.\n- Second rule.\n\n## The model\n"
+    assert rules_module.parse_rules(sample) == [
+        "First rule continued on next line.",
+        "Second rule.",
+    ]
+
+    invalid = "## Canonical rules\n\nPlain paragraph.\n"
+    with pytest.raises(ValueError, match="unexpected line"):
+        rules_module.parse_rules(invalid)
+
+
+def test_agents_guide_text_preserves_backslashes_literally() -> None:
+    rules_module = sys.modules["llms_rules"]
+    rendered = rules_module.agents_guide_text([r"Keep C:\work\app and \b literal."])
+    assert r"- Keep C:\work\app and \b literal." in rendered

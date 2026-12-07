@@ -9,7 +9,7 @@ with one line.
 |--------------------|-----------------------------------------------------------------------------|
 | `clients.py`       | `Settings`, a `@dataclass(frozen=True)`, and `Database` / `Cache` that depend on it |
 | `show.py`          | A job that prints the settings it got and checks that everyone shares them  |
-| `test_settings.py` | `Settings` replaced with `di.mock()` and `di.override()`, the environment read with `monkeypatch` |
+| `test_settings.py` | `Settings` replaced with `di.mock()`, the environment read with `monkeypatch` |
 
 | Variable       | Default                      |
 |----------------|------------------------------|
@@ -63,8 +63,7 @@ $ uv run pytest -q settings
 - `field(default_factory=...)` reads each variable when `Settings()` is built. The fields have
   defaults, so the container leaves them alone, and a test passes only what it cares about:
   `Settings(database_url="sqlite://", pool_size=1)`.
-- `di.mock(Settings, Settings(...))` and `with di.override(Settings, Settings(...))` hand the test
-  instance to `Database`, `Cache` and the job alike. `Settings` has no `connect()`, so a Replacement,
+- `di.mock(Settings, Settings(...))` hands the test instance to `Database`, `Cache`, and the job alike. `Settings` has no `connect()`, so a Replacement,
   which is never connected, loses nothing.
 - `__post_init__` validates: a `ValueError` there becomes an `InitializeDependencyError` and exit
   code `1` before anything connects. `frozen=True` keeps the configuration read-only at runtime.

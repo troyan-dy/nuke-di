@@ -1,8 +1,10 @@
 import asyncio
 from collections.abc import Callable, Coroutine
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeAlias
 
 from nuke_di._container.registry import ClientClass
+from nuke_di._container.timeout import deepest_user_frame
 from nuke_di.types import Client
 
 if TYPE_CHECKING:
@@ -64,6 +66,12 @@ class _OrderGate:
             if left == 0:
                 self.ready[consumer].set()
 
+    async def run(self, key: ClientClass, client: Client, step: _ClientStep) -> None:
+        if self.remaining[key]:
+            await self.ready[key].wait()
+        await step(key, client)
+        self.release(key)
+
     def _link_blockers(self, key: ClientClass, blockers: set[ClientClass]) -> None:
         for blocker in blockers:
             self.dependents[blocker].append(key)
@@ -81,19 +89,7 @@ async def in_dependency_order(
 
     async with asyncio.TaskGroup() as group:
         for key, client in clients.items():
-            group.create_task(_step_when_ready(key, client, step, gate))
-
-
-async def _step_when_ready(
-    key: ClientClass,
-    client: Client,
-    step: _ClientStep,
-    gate: _OrderGate,
-) -> None:
-    if gate.remaining[key]:
-        await gate.ready[key].wait()
-    await step(key, client)
-    gate.release(key)
+            group.create_task(gate.run(key, client, step))
 
 
 def dependencies_among(
@@ -121,9 +117,27 @@ async def connect_client(
         await asyncio.sleep(0)
 
 
+class BudgetTimeoutError(TimeoutError):
+    def location(self) -> str | None:
+        source: BaseException = self.__cause__ if isinstance(self.__cause__, TimeoutError) else self
+        cause = source.__context__
+        deepest = deepest_user_frame(cause.__traceback__) if isinstance(cause, asyncio.CancelledError) else None
+        if deepest is None:
+            deepest = deepest_user_frame(source.__traceback__)
+        if deepest is None:
+            return None
+        return f"{Path(deepest.filename).name}:{deepest.lineno} in {deepest.name}"
+
+
 async def within(seconds: float, coro: Coroutine[Any, Any, None]) -> None:
     if seconds <= 0:
         coro.close()
-        raise TimeoutError
-    async with asyncio.timeout(seconds):
-        await coro
+        raise BudgetTimeoutError
+    timer = asyncio.timeout(seconds)
+    try:
+        async with timer:
+            await coro
+    except TimeoutError as exc:
+        if timer.expired():
+            raise BudgetTimeoutError from exc
+        raise

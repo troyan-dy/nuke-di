@@ -1,7 +1,7 @@
 from unittest.mock import call
 
 import pytest
-from nuke_di import DI, Dependencies
+from nuke_di import Dependencies
 
 from testing.clients import Database, Mailer, Signups
 from testing.main import main, register
@@ -37,27 +37,30 @@ async def test_mock_follows_the_real_signatures(di: Dependencies) -> None:
         await db.add_user("dave@example.com", confirmed=True)
 
 
-async def test_override_with_fake() -> None:
+async def test_mock_with_fake() -> None:
+    deps = Dependencies()
     mailer = RecordingMailer()
-    with DI.override(Mailer, mailer):
-        injected = DI.inject(register)
-        async with DI:
-            assert await injected("dave@example.com") == 4
+    deps.mock(Mailer, mailer)
+    injected = deps.inject(register)
+    async with deps:
+        assert await injected("dave@example.com") == 4
 
     assert mailer.sent == [("dave@example.com", "Welcome")]
-    assert not DI.clients
+    assert not deps.clients
 
 
-async def test_override_autospec_across_two_runs(di: Dependencies) -> None:
-    with di.override(Mailer) as mailer:
-        for email in ("dave@example.com", "erin@example.com"):
-            users = di.resolve(Signups)
-            async with di:
-                await users.register(email)
+async def test_fresh_containers_reuse_fake() -> None:
+    mailer = RecordingMailer()
+    for email in ("dave@example.com", "erin@example.com"):
+        deps = Dependencies()
+        deps.mock(Mailer, mailer)
+        users = deps.resolve(Signups)
+        async with deps:
+            await users.register(email)
 
-    assert mailer.send.await_args_list == [
-        call("dave@example.com", "Welcome"),
-        call("erin@example.com", "Welcome"),
+    assert mailer.sent == [
+        ("dave@example.com", "Welcome"),
+        ("erin@example.com", "Welcome"),
     ]
 
 

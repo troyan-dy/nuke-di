@@ -45,11 +45,12 @@ def without_navigation(source: str, text: str) -> list[str]:
     raise LookupError("the README has no pitch after its badges")
 
 
-def full_page(source: str) -> str:
+def full_page(source: str, text: str | None = None) -> str:
+    loaded = page_text(source) if text is None else text
     lines: list[str] = []
     fenced = False
     link = partial(_absolute_link, source)
-    for line in without_navigation(source, page_text(source)):
+    for line in without_navigation(source, loaded):
         if line.lstrip().startswith("```"):
             fenced = not fenced
             lines.append(line)

@@ -6,6 +6,39 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-07
+
+### Added
+
+- Require a connected container when calling `inject()`-bound functions, coroutines, generators,
+  and async generators so unconnected clients never reach application code silently.
+- Report the deepest user await frame outside `nuke_di` and the Python standard library on
+  `connect()` and `disconnect()` timeouts and deadline expirations (`CONNECT_TIMEOUT_SECONDS`,
+  `DISCONNECT_TIMEOUT_SECONDS`, `DISCONNECT_DEADLINE_SECONDS`), while letting client/driver
+  `TimeoutError` exceptions report as normal `ConnectError` / disconnect failures.
+- Document and test supported vs rejected client annotation shapes (`Annotated`, concrete generic
+  subclasses, `NewType`, parameterized generics, unions, and PEP 695 `type` aliases).
+- Add `docs/guide/recipes.md` with native recipes for scripts, servers, Starlette, Litestar,
+  FastStream, aiogram, MCP, and taskiq, and derive `context7.json`, `docs/guide/agents.md`,
+  `llms.txt`, and `llms-full.txt` from `skills/nuke-di/SKILL.md` via `scripts/llms.py`.
+
+### Changed
+
+- Simplify `nuke_di.fastapi` by absorbing the minimal FastAPI helpers directly from `_integration/`,
+  replacing `_AppBindings` / `_Getter` with app-and-route-validated bindings and single-owner
+  lifespan reservation, and raising the minimum supported version to `fastapi>=0.137`.
+- Center testing docs and examples on fresh `Dependencies()` containers with `mock()` and app
+  factories (`create_app(container)`), and consolidate `README.md`, `docs/guide/`, and `examples/`.
+
+### Removed
+
+- Remove peripheral framework integration modules (`nuke_di.aiogram`, `nuke_di.litestar`,
+  `nuke_di.fastmcp`, `nuke_di.mcp`, `nuke_di.faststream`, `nuke_di.taskiq`, `nuke_di.asgi`),
+  `nuke_di._integration`, and their `*-min` CI jobs.
+- Remove the `nuke_di.mypy` plugin in favor of wiring tests using `Dependencies().inject(...)`.
+- Remove `@entrypoint` in favor of explicit `asyncio.run(main())`.
+- Remove `Dependencies.override()` in favor of fresh containers and `mock()`.
+
 ## [3.0.5] - 2026-12-05
 
 ### Added
@@ -1039,7 +1072,8 @@ First public release, extracted from the `nuke.di` package of the nuke framework
   `logging` module under the `nuke_di` logger.
 - Clients no longer get a per-class `_logger` attribute.
 
-[Unreleased]: https://github.com/troyan-dy/nuke-di/compare/v3.0.5...HEAD
+[Unreleased]: https://github.com/troyan-dy/nuke-di/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/troyan-dy/nuke-di/compare/v3.0.5...v4.0.0
 [3.0.5]: https://github.com/troyan-dy/nuke-di/compare/v3.0.4...v3.0.5
 [3.0.4]: https://github.com/troyan-dy/nuke-di/compare/v3.0.3...v3.0.4
 [3.0.3]: https://github.com/troyan-dy/nuke-di/compare/v3.0.2...v3.0.3

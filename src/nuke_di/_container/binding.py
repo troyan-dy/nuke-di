@@ -1,5 +1,5 @@
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Generator
 from contextlib import aclosing
 from functools import partial, update_wrapper
 from typing import Any, TypeVar, cast
@@ -37,9 +37,24 @@ def _call(
     *args: Any,
     **kwargs: Any,
 ) -> ReturnT:
-    if not lifetime.valid:
-        raise _stale_binding(bound)
-    return bound(*args, **kwargs)
+    _require_ready(bound, lifetime)
+    outcome = bound(*args, **kwargs)
+    if inspect.iscoroutine(outcome):
+        return cast(ReturnT, _await_coroutine(bound, lifetime, outcome))
+    return outcome
+
+
+async def _await_coroutine(
+    bound: partial[Any],
+    lifetime: BindingLifetime,
+    coroutine: Coroutine[Any, Any, Any],
+) -> Any:
+    try:
+        _require_ready(bound, lifetime)
+    except BaseException:
+        coroutine.close()
+        raise
+    return await coroutine
 
 
 async def _call_async(
@@ -49,8 +64,7 @@ async def _call_async(
     *args: Any,
     **kwargs: Any,
 ) -> ReturnT:
-    if not lifetime.valid:
-        raise _stale_binding(bound)
+    _require_ready(bound, lifetime)
     return await bound(*args, **kwargs)
 
 
@@ -61,8 +75,7 @@ def _call_generator(
     *args: Any,
     **kwargs: Any,
 ) -> Generator[Any, Any, ReturnT]:
-    if not lifetime.valid:
-        raise _stale_binding(bound)
+    _require_ready(bound, lifetime)
     return (yield from bound(*args, **kwargs))
 
 
@@ -90,6 +103,12 @@ async def _call_async_generator(
                 next_value = generator.asend(sent)
 
 
-def _stale_binding(bound: partial[Any]) -> RuntimeError:
+def _require_ready(bound: partial[Any], lifetime: BindingLifetime) -> None:
+    if lifetime.ready:
+        return
     name = sname(bound.func)
-    return RuntimeError(f'Injected function "{name}" belongs to a flushed container; inject again before calling it')
+    if not lifetime.valid:
+        raise RuntimeError(f'Injected function "{name}" belongs to a flushed container; inject again before calling it')
+    raise RuntimeError(
+        f'Injected function "{name}" requires a connected container; enter `async with` or call connect() first'
+    )

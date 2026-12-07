@@ -96,7 +96,7 @@ def test_threads_resolving_different_trees_see_no_false_cycle() -> None:
     assert Slow.instances == 1
 
 
-def test_threads_injecting_share_the_instance() -> None:
+async def test_threads_injecting_share_the_instance() -> None:
     deps = Dependencies()
 
     def handler_a(consumer: ConsumerA) -> ConsumerA:
@@ -106,12 +106,14 @@ def test_threads_injecting_share_the_instance() -> None:
         return consumer
 
     targets = [
-        lambda: deps.inject(handler_a)(),
-        lambda: deps.inject(handler_b)(),
+        lambda: deps.inject(handler_a),
+        lambda: deps.inject(handler_b),
     ]
-    outcomes = run_threads(repeated(targets, THREADS))
+    bound = run_threads(repeated(targets, THREADS))
 
-    assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
+    assert not any(isinstance(outcome, Exception) for outcome in bound), bound
+    async with deps:
+        outcomes = [fn() for fn in bound]
     shared = outcomes[0].shared
     assert all(outcome.shared is shared for outcome in outcomes)
     assert Slow.instances == 1
@@ -125,7 +127,7 @@ def test_client_resolving_on_its_own_reenters_the_lock() -> None:
             def handler(shared: Shared) -> Shared:
                 return shared
 
-            self.shared = deps.inject(handler)()
+            self.injected = deps.inject(handler)
             self.slow = deps.resolve(Slow)
 
     targets = [lambda: deps.resolve(Reentrant), lambda: deps.resolve(ConsumerA)]
@@ -134,42 +136,8 @@ def test_client_resolving_on_its_own_reenters_the_lock() -> None:
     assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
     reentrant = outcomes[0]
     assert isinstance(reentrant, Reentrant)
-    assert reentrant.shared is outcomes[1].shared
-    assert reentrant.slow is reentrant.shared.slow
+    assert reentrant.slow is outcomes[1].shared.slow
     assert Slow.instances == 1
-
-
-def test_override_block_does_not_hold_the_lock() -> None:
-    deps = Dependencies()
-    resolved: list[ConsumerA] = []
-
-    with deps.override(Slow) as slow:
-        thread = threading.Thread(target=lambda: resolved.append(deps.resolve(ConsumerA)))
-        thread.start()
-        thread.join(timeout=5)
-        assert not thread.is_alive(), "resolve() blocked while the override block was open"
-
-    assert resolved[0].shared.slow is slow
-    assert Slow.instances == 0
-
-
-def test_override_blocks_on_different_containers_are_independent() -> None:
-    first = Dependencies()
-    second = Dependencies()
-
-    def use(deps: Dependencies) -> Slow:
-        with deps.override(Slow) as slow:
-            consumer = deps.resolve(ConsumerA)
-            assert consumer.shared.slow is slow
-            time.sleep(SLEEP)
-            assert deps.resolve(ConsumerA) is consumer
-            return slow
-
-    targets = [lambda: use(first), lambda: use(second)]
-    outcomes = run_threads(targets)
-
-    assert not any(isinstance(outcome, Exception) for outcome in outcomes), outcomes
-    assert (Slow.instances, first.clients, second.clients) == (0, {}, {})
 
 
 def test_mock_from_threads_registers_one_replacement() -> None:

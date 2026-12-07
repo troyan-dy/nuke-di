@@ -9,7 +9,7 @@
 | `DISCONNECT_DEADLINE_SECONDS` | `20`   | Budget of a whole `disconnect()`, and of the rollback of a failed `connect()`, seconds. Clients still disconnecting are timed out and clients that have not started are skipped. `inf` disables the deadline |
 
 ```bash
-CONNECT_TIMEOUT_SECONDS=5 python -m app.report
+CONNECT_TIMEOUT_SECONDS=5 python -m app.main
 ```
 
 When no settings are supplied, the container reads these environment variables at its first

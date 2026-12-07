@@ -1,94 +1,71 @@
+import threading
 import weakref
-from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, TypeAlias
+from collections.abc import Iterable
+from typing import Annotated, Any, Final, cast, get_args, get_origin
 
-from fastapi import Depends, params
-from fastapi.routing import APIRoute
 from starlette.requests import HTTPConnection
 
-from nuke_di._integration import Binding, DependsFramework, bind
 from nuke_di.core import Dependencies
 from nuke_di.naming import sname
+from nuke_di.types import Client, isclient
 
-_APP_BINDINGS = "_nuke_di_app_bindings"
-_Copies: TypeAlias = weakref.WeakKeyDictionary[Binding, weakref.WeakSet[Binding]]
-
-
-class _AppBindings:
-    _copies: ClassVar[_Copies] = weakref.WeakKeyDictionary()
-
-    def __init__(self, container: Dependencies) -> None:
-        self.container = container
-        self.bindings: dict[Binding, Binding] = {}
-
-    def for_app(self, shared: list[Binding]) -> list[Binding]:
-        for binding in shared:
-            if binding not in self.bindings:
-                own = Binding(binding.client_class, self.container, _FASTAPI)
-                self.bindings[binding] = own
-                self._copies.setdefault(binding, weakref.WeakSet()).add(own)
-        return [self.bindings[each] for each in shared]
-
-    @classmethod
-    def serving(cls, app: object, shared: Binding) -> Binding:
-        bindings: _AppBindings | None = getattr(app, _APP_BINDINGS, None)
-        own = None if bindings is None else bindings.bindings.get(shared)
-        if own is not None:
-            return own
-        copies = cls._copies.get(shared, ())
-        filled = [copy for copy in copies if copy.instance is not None]
-        if len(filled) == 1:
-            return filled[0]
-        if bindings is None:
-            raise RuntimeError(_FASTAPI.not_connected.format(client=sname(shared.client_class)))
-        return Binding(shared.client_class, bindings.container, _FASTAPI)
-
-
-class _Getter:
-    def __init__(self, binding: Binding) -> None:
-        self.binding = binding
-
-    async def __call__(self, connection: HTTPConnection) -> Any:
-        return _AppBindings.serving(connection.app, self.binding).require()
-
-
-_FASTAPI = DependsFramework(
-    name="FastAPI",
-    depends=params.Depends,
-    make_depends=Depends,
-    not_started=(
-        "{client} was not started with the app: include the router of its route into the app "
-        "or into a ClientRouter, not into a plain APIRouter"
-    ),
-    not_connected="{client} is not connected: start the app with its lifespan, e.g. `with TestClient(app)`",
-    per_container=False,
-    _getter=_Getter,
+_LOCK: Final = threading.Lock()
+_APP_CONTAINER_ATTR: Final = "__nuke_di_container__"
+_ROUTE_MARKER: Final = "__nuke_di_route__"
+_NOT_STARTED: Final = (
+    "{client} was not started with the app: include the router of its route into the app "
+    "or into a ClientRouter, not into a plain APIRouter"
 )
+_NOT_CONNECTED: Final = "{client} is not connected: start the app with its lifespan, e.g. `with TestClient(app)`"
 
 
-class _ContainerRoute(APIRoute):
-    container: ClassVar[Dependencies]
+class Binding:
+    def __init__(self, client_class: type[Client], container: Dependencies) -> None:
+        self.client_class = client_class
+        self.container = weakref.ref(container)
+        self.instance: Client | None = None
+        self.owner: Dependencies | None = None
 
-    def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
-        self.nuke_di_bindings = _bind_route(endpoint, kwargs, type(self))
-        super().__init__(path, endpoint, **kwargs)
+    def retarget(self, container: Dependencies) -> None:
+        with _LOCK:
+            if self.owner is None:
+                self.container = weakref.ref(container)
+
+    def require(self, app: object = None, route: object = None) -> Client:
+        expected = _expected_container(app, route)
+        if expected is not None and self.owner is not expected:
+            raise self._missing(expected)
+        if self.instance is not None:
+            return self.instance
+        raise self._missing(self.container())
+
+    async def get(self, connection: HTTPConnection) -> Client:
+        return self.require(connection.app, connection.scope.get("route"))
+
+    def _missing(self, container: Dependencies | None) -> RuntimeError:
+        if container is not None and container._state == "connected":
+            return RuntimeError(_NOT_STARTED.format(client=sname(self.client_class)))
+        return RuntimeError(_NOT_CONNECTED.format(client=sname(self.client_class)))
 
 
-def _bind_route(
-    endpoint: Callable[..., Any],
-    kwargs: dict[str, Any],
-    route_cls: type[_ContainerRoute],
-) -> list[Binding]:
-    dependencies = _bind_dependencies(kwargs.get("dependencies") or (), route_cls)
-    return [*_bind(endpoint, route_cls), *dependencies]
+def _expected_container(app: object, route: object) -> Dependencies | None:
+    app_container: Dependencies | None = getattr(app, _APP_CONTAINER_ATTR, None)
+    if app_container is not None:
+        return app_container
+    if getattr(route, _ROUTE_MARKER, False):
+        return cast(Dependencies | None, getattr(route, "container", None))
+    return None
 
 
-def _bind_dependencies(dependencies: Iterable[params.Depends], route_cls: type[_ContainerRoute]) -> list[Binding]:
-    return [binding for depends in dependencies for binding in _bind(depends.dependency, route_cls)]
+def client_of(hint: Any) -> type[Client] | None:
+    if isclient(hint):
+        return cast(type[Client], hint)
+    if get_origin(hint) is Annotated:
+        inner = get_args(hint)[0]
+        if isclient(inner):
+            return cast(type[Client], inner)
+    return None
 
 
-def _bind(
-    call: Callable[..., Any] | None,
-    route_cls: type[_ContainerRoute],
-) -> list[Binding]:
-    return bind(call, route_cls.container, _FASTAPI)
+def unique(bindings: Iterable[Binding]) -> list[Binding]:
+    return list({id(binding): binding for binding in bindings}.values())

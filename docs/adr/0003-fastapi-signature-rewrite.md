@@ -37,6 +37,11 @@ The getter costs no more than before: one request with one client measured 105 Â
 
 ## Revisited in 3.0
 
-The signature rewrite and framework-specific entry points stay. The integration kit is now
-private. The framework owns its lifespan, including application tasks, and receives container
-startup errors directly.
+The signature rewrite and FastAPI entry points (`setup()`, `ClientRoute`, `ClientRouter`) stay,
+while the shared multi-framework integration kit (`_integration/`) was removed and absorbed
+directly into `nuke_di.fastapi`.
+
+Per-request app lookup (`_AppBindings` / `_Getter`) was also removed: each rewritten parameter
+binds directly to `Depends(binding.get)`. Sequential apps on separate containers share route
+functions cleanly; two apps running concurrently on the same shared route function fail fast
+with `RuntimeError`. FastAPI `>=0.137` (lazy route groups) is the minimum supported version.

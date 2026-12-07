@@ -10,7 +10,7 @@ from tests.test_docs import document, python_blocks
 pytest.importorskip("mypy")
 
 QUICK_START = "quick_start.py"
-MODULES: Final = ("class UserService(Client):", "class Reports(Client):", "from nuke_di import entrypoint")
+MODULES: Final = ("class UserService(Client):",)
 QUICK_START_HEADER = """
 from nuke_di import DI, Dependencies
 from quick_start import Database, UserService, handler
@@ -53,19 +53,11 @@ async def test_mock(deps: Dependencies) -> None:
     assert_type(users, UserService)
     injected = deps.inject(handler)
     assert_type(injected, Callable[..., Coroutine[Any, Any, str]])
-    assert_type(await injected(1), str)
+    async with deps:
+        assert_type(await injected(1), str)
     db.fetch_user.assert_awaited_once_with(1)
     assert_type(deps.mock(Database, FakeDatabase()), Database)
     assert_type(deps.mock(Database, None), Any)
-
-
-def test_override(deps: Dependencies) -> None:
-    with deps.override(Database) as db:
-        db.fetch_user.return_value = "bob"
-    with deps.override(Database, new=None) as same:
-        same.fetch_user.return_value = "bob"
-    with deps.override(Database, FakeDatabase()) as fake:
-        assert_type(fake, Database)
 """
 
 
@@ -91,7 +83,7 @@ def lay_out(root: Path, block: str) -> None:
 
 
 def lay_out_modules(root: Path) -> None:
-    blocks = python_blocks(document(page="workers-and-jobs")) + python_blocks(document())
+    blocks = python_blocks(document())
     for marker in MODULES:
         lay_out(root, next(block for block in blocks if marker in block))
     for package in root.glob("app/**/"):
@@ -124,15 +116,3 @@ def test_public_api_passes_strict_mypy(tmp_path: Path) -> None:
     checked = strict_mypy(tmp_path)
 
     assert checked.returncode == 0, checked.stdout
-
-
-def test_entrypoint_rejects_sync_function_in_strict_mypy(tmp_path: Path) -> None:
-    (tmp_path / "sync_entrypoint.py").write_text(
-        "from nuke_di import entrypoint\n\n@entrypoint\ndef main() -> None: ...\n",
-        encoding="utf-8",
-    )
-
-    checked = strict_mypy(tmp_path)
-
-    assert checked.returncode == 1
-    assert "type-var" in checked.stdout

@@ -48,22 +48,18 @@ An agent without skills still reads the instructions of the project. Paste this 
 ```markdown
 ## Dependency injection: nuke-di
 
-This project uses nuke-di. A dependency is a `nuke_di.Client` subclass whose `__init__` takes its own
-dependencies as type-hinted arguments; I/O goes in `async def connect()` / `disconnect()`, never in `__init__`.
-Functions, `@entrypoint` functions, FastAPI / Litestar / FastStream / aiogram handlers, MCP tools and taskiq tasks take clients by type hint;
-a Starlette or Quart app lists them in `clients = nuke_di.asgi.lifespan(DI, ...)` and calls `clients.get(...)`.
-Build new clients and bind functions before connecting. `resolve()` can look up a client the
-container already holds while connected. Create fresh client bindings after a flush or disconnect.
+This project uses nuke-di. Follow these canonical rules:
 
-Do not write what nuke-di rejects:
-- provider or factory functions: wrap a third-party object in a Client that creates it in connect();
-- `bind(Protocol, Impl)`, qualifiers, multibinding: depend on the concrete client, swap it in tests;
-- per-request or per-message clients: open per-request state through a method;
-- retries or waiting loops in `connect()`: let it raise, the orchestrator restarts the process.
-- process options, signals and task supervision in DI: keep them in the application or framework.
+- A dependency is a `nuke_di.Client` subclass whose `__init__` takes its dependencies as type-hinted arguments; the type hint is the only registration.
+- Do I/O in `async def connect()` and release it in `async def disconnect()`; `__init__` only stores its arguments.
+- Wrap a third-party object (an httpx client, a database pool) in a `Client` subclass that creates it in `connect()`; there are no provider or factory functions (ADR-0005).
+- Depend on concrete `Client` subclasses: there is no `bind(Protocol, Impl)`, no qualifiers, and no multibinding; swap clients in tests with `mock()` (ADR-0008).
+- A client lives as long as its container: there are no per-request or per-message scopes; open per-request state through a method on a client (ADR-0006).
+- Build new clients (`resolve()`) and bind callables (`inject()`) before connecting. Call `inject()`-bound callables that capture clients only inside `async with container:` (while connected), and re-bind after a flush or disconnect.
+- Never retry or wait in `connect()`: it fails fast and the orchestrator restarts the process (ADR-0009).
+- The application or framework owns CLI arguments, signals, and task supervision. Use `nuke_di.fastapi` (`setup()`, `ClientRouter`, `ClientRoute`) for FastAPI, and native framework lifespans with `async with deps:` for scripts, Starlette, Litestar, FastStream, aiogram, MCP, and taskiq.
+- Prefer a fresh `Dependencies()` per test (or the `di` / `global_di` pytest fixtures) and register `mock()` before anything is resolved; verify wiring with a test calling `Dependencies().inject(...)`.
 
-Tests replace clients with `DI.mock()` / `DI.override()` before anything is resolved. Check the wiring with
-mypy and `plugins = ["nuke_di.mypy"]`, and with a test that calls `Dependencies().inject(entrypoint)`.
 Manual: https://raw.githubusercontent.com/troyan-dy/nuke-di/master/llms-full.txt
 ```
 

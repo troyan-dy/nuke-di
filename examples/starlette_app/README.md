@@ -1,15 +1,14 @@
 # Starlette
 
-Starlette has no dependency injection, so its handlers take clients from `nuke_di.asgi.lifespan()`: the
-app's lifespan connects the clients it lists on startup and disconnects them on shutdown, and a handler
-asks it for one with `clients.get(UserService)`. Quart, aiohttp and a plain ASGI app use the same object,
-see [ASGI](../../docs/guide/asgi.md).
+Starlette has no dependency injection, so a native lifespan connects a `Dependencies` container,
+stores resolved clients on `app.state`, and clears them on shutdown. See
+[Recipes](../../docs/guide/recipes.md#starlette-and-asgi-appstate).
 
 | File          | What it holds                                                                        |
 |---------------|--------------------------------------------------------------------------------------|
 | `clients.py`  | `Database` and `UserService` that depends on it                                      |
-| `app.py`      | `clients = lifespan(DI, UserService, Database)`, two handlers and `lifespan=clients` |
-| `test_app.py` | Starlette's `TestClient` with `Database` replaced through `DI.override()`            |
+| `app.py`      | `create_app(deps)` with a Starlette lifespan storing `users` and `db` on `app.state` |
+| `test_app.py` | Starlette's `TestClient` with a fresh container and `di.mock()`                      |
 
 ## Run
 
@@ -53,12 +52,10 @@ $ uv run pytest -q starlette_app
 
 ## What to look at
 
-- `lifespan(DI, UserService, Database)` lists the clients the handlers take; `Database` is listed
-  because `me` takes it, not because `UserService` depends on it. A handler that asks for a client
-  the list lacks gets a `RuntimeError` that says to list it.
+- `create_app(deps)` resolves `UserService` and `Database` into `app.state` inside the lifespan
+  and enters `async with deps:`.
 - Importing `app.py` resolves nothing: the clients are resolved on **every startup**, so
-  `DI.override()` before `TestClient` starts the app replaces `Database`, and a second start (the next
-  test) gets fresh, connected clients. `test_restarts_with_fresh_clients` checks the second.
-- Without the lifespan, `TestClient(app).get(...)` outside `with`, a handler raises
-  `RuntimeError: UserService is not connected: start the app with its lifespan`, followed by how;
-  `test_without_the_lifespan` shows it.
+  `di.mock(Database, FakeDatabase())` before `TestClient(create_app(di))` replaces `Database`, and
+  a second start gets fresh, connected clients. `test_restarts_with_fresh_clients` checks the second.
+- Without the lifespan, `TestClient(app).get(...)` outside `with`, `app.state.users` is missing and
+  raises `AttributeError`; `test_without_the_lifespan` shows it.

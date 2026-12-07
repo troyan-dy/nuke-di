@@ -13,3 +13,4 @@ class Registration(NamedTuple):
 class BindingLifetime:
     def __init__(self) -> None:
         self.valid = True
+        self.ready = False

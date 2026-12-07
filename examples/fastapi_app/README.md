@@ -8,7 +8,7 @@ The user cache loads its initial data after the database connects.
 |---------------|-------------------------------------------------------------------------------------|
 | `clients.py`  | `Database`, and `UserCache` on top of it that loads users during startup        |
 | `api.py`      | The app: `setup(app)`, a route, a `ClientRouter`, a `Depends`, a websocket, a lifespan |
-| `test_api.py` | `TestClient` with `Database` replaced through `DI.override()`  |
+| `test_api.py` | `TestClient` with `Database` replaced through `global_di.mock()`  |
 
 ## Run
 
@@ -66,5 +66,5 @@ $ uv run pytest -q fastapi_app
 - `account = ClientRouter(prefix="/me")`: a plain `APIRouter` would not fill clients.
 - `Database` connects first. `UserCache` loads from it, then the app's own lifespan starts. On shutdown
   the app's lifespan exits first, followed by the cache and the database.
-- The tests replace `Database` with `DI.override()` before `TestClient` starts the app. The real database
+- The tests replace `Database` with `global_di.mock()` before `TestClient` starts the app. The real database
   is never connected.

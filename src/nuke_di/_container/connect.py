@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from nuke_di._container.disconnect import Disconnect
 from nuke_di._container.messages import names
 from nuke_di._container.order import (
+    BudgetTimeoutError,
     LifecycleCancellation,
     connect_client,
     dependencies_among,
@@ -36,6 +37,7 @@ class Connect:
         self._connected: dict[type[Client], Client] = {}
         self._total = 0
         self._names: dict[type, str] = {}
+        self._lifetime: object = None
 
     async def run(self) -> None:
         clients = self._snapshot()
@@ -50,10 +52,7 @@ class Connect:
             if error is None:
                 raise
         else:
-            with self._container._lock:
-                self._container._state = "connected"
-            if clients:
-                _log_summary(self._total, duration)
+            _finish_startup(self._container, self._lifetime, self._total, duration)
             return
 
         raise error
@@ -73,9 +72,9 @@ class Connect:
         started = time.perf_counter()
         try:
             await connect_client(key, client, self._timeout, self._connected)
-        except TimeoutError as exc:
+        except BudgetTimeoutError as exc:
             duration = time.perf_counter() - started
-            raise _timeout_failure(name, duration, self._timeout) from exc
+            raise _timeout_failure(name, duration, self._timeout, exc) from exc
         except BaseException as exc:
             failure = self._failure(name, time.perf_counter() - started, exc)
             if failure is None:
@@ -122,6 +121,7 @@ class Connect:
             self._timeout = container._settings().connect_timeout
             self._names = names(container)
             clients = container._lifecycle_clients()
+            self._lifetime = container._binding_lifetime
             container._state = "connecting"
             return clients
 
@@ -137,14 +137,21 @@ class Connect:
         return None
 
 
-def _log_summary(total: int, duration: float) -> None:
-    quantity = count(total, "client")
-    logger.info("Connected %s in %.2fs", quantity, duration, extra=fields(duration=duration))
+def _finish_startup(container: "Dependencies", lifetime: object, total: int, duration: float) -> None:
+    with container._lock:
+        if container._binding_lifetime is lifetime:
+            container._state = "connected"
+            container._binding_lifetime.ready = True
+    if total:
+        quantity = count(total, "client")
+        logger.info("Connected %s in %.2fs", quantity, duration, extra=fields(duration=duration))
 
 
-def _timeout_failure(name: str, duration: float, timeout: float) -> ConnectTimeoutError:
+def _timeout_failure(name: str, duration: float, timeout: float, exc: BudgetTimeoutError) -> ConnectTimeoutError:
     seconds = format(timeout, "g")
-    message = f"{name} did not connect within {seconds}s (CONNECT_TIMEOUT_SECONDS)"
+    location = exc.location()
+    where = "" if location is None else f" (waiting at {location})"
+    message = f"{name} did not connect within {seconds}s (CONNECT_TIMEOUT_SECONDS){where}"
     logger.exception("%s", message, extra=client_fields(name, duration))
     return ConnectTimeoutError(message)
 

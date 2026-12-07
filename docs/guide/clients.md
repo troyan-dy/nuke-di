@@ -341,94 +341,25 @@ Clients that depend on each other in a cycle fail with `CircularDependencyError`
 `InvalidSignatureError`, and a type hint that cannot be evaluated, e.g. a class defined inside a
 function or imported under `TYPE_CHECKING`, with an `InvalidSignatureError` that says so. When the
 error comes from `inject()`, the path starts at the function:
-`(resolving handler -> Checkout -> Profiles)`. In an [executable module](workers-and-jobs.md), these errors stop startup before anything connects.
+`(resolving handler -> Checkout -> Profiles)`.
 
-## Checking the tree with mypy
+## Supported annotation shapes
 
-`nuke_di.mypy` is a mypy plugin that finds these errors while mypy checks the types, before a
-process or a test runs. Enable it in `pyproject.toml`:
+Only a direct `Client` subclass (or `Annotated[ClientSubclass, ...]`) counts as a dependency:
 
-```toml
-[tool.mypy]
-plugins = ["nuke_di.mypy"]
-```
+| Annotation shape | In `Client.__init__` | In `inject(func)` |
+|---|---|---|
+| `db: Database` | Resolved and injected | Resolved and injected |
+| `db: Annotated[Database, "meta"]` | Resolved and injected | Resolved and injected |
+| `repo: StringRepo` (concrete subclass of generic `Client`) | Resolved and injected | Resolved and injected |
+| `db: Database \| None` | Rejected (`a client cannot be optional`) | Rejected (`a client cannot be optional`) |
+| `dep: Database \| Cache` / `NewType` / `GenericRepo[str]` / PEP 695 `type` alias | Rejected (`which is not a client` unless defaulted) | Left to the caller |
 
-At every `resolve()`, `inject()`, `@entrypoint` the plugin walks the `__init__` of every
-client the call would build, as the container does, and reports what the container would raise,
-with the same message:
+## Lifecycle timeout diagnostics
 
-```python
-# tree.py
-from typing import Protocol, reveal_type
+When a client's `connect()` or `disconnect()` exceeds its timeout (or `DISCONNECT_DEADLINE_SECONDS`
+expires), `nuke-di` inspects the underlying cancellation traceback and appends the deepest user
+frame outside `nuke_di` and the Python standard library when available, e.g.:
+`Search did not connect within 30s (CONNECT_TIMEOUT_SECONDS) (waiting at search.py:42 in connect)`.
 
-from nuke_di import DI, Client, entrypoint
-
-
-class Postgres(Client):
-    pass
-
-
-class UserRepository(Protocol):
-    async def get(self, user_id: int) -> str: ...
-
-
-class Profiles(Client):
-    def __init__(self, pg: Postgres, users: UserRepository) -> None:
-        self.pg, self.users = pg, users
-
-
-class Checkout(Client):
-    def __init__(self, profiles: Profiles) -> None:
-        self.profiles = profiles
-
-
-class Orders(Client):
-    def __init__(self, payments: "Payments") -> None:
-        self.payments = payments
-
-
-class Payments(Client):
-    def __init__(self, orders: Orders) -> None:
-        self.orders = orders
-
-
-async def greet(user_id: int, pg: Postgres) -> str:
-    return f"Hello, user-{user_id}!"
-
-
-DI.resolve(Checkout)
-reveal_type(DI.inject(greet))
-
-
-@entrypoint
-async def settle(orders: Orders) -> None:
-    pass
-```
-
-```console
-$ mypy tree.py
-tree.py:39: error: Argument "users" of "Profiles.__init__" is UserRepository, which is not a client (resolving Checkout -> Profiles)  [nuke-di]
-tree.py:40: note: Revealed type is "def (user_id: int) -> typing.Coroutine[Any, Any, str]"
-tree.py:43: error: Circular dependency: settle -> Orders -> Payments -> Orders  [nuke-di]
-Found 2 errors in 1 file (checked 1 source file)
-```
-
-- Every row of the table above is checked, cycles too, and so is an argument without a type hint
-  in the function given to `inject()`, `@entrypoint`. An error is reported at the call that
-  would raise it, with the path from that call; a tree with several errors reports them all, where
-  the container stops at the first.
-- `inject()` returns the function without its client arguments, the type of the `partial` it
-  builds: `def (user_id: int) -> Coroutine[Any, Any, str]` above, instead of
-  `Callable[..., Coroutine[Any, Any, str]]`. An argument after a client one becomes keyword-only,
-  since a positional value would land on the client's place.
-- Left to the container: a type hint that cannot be evaluated at runtime, which mypy evaluates
-  anyway; a class in a variable of type `type[...]`, which may hold a subclass with another
-  `__init__`; a decorated or overloaded `__init__`; `inject()` of a class; the routes and handlers
-  of the FastAPI, Litestar, FastStream and aiogram integrations; a type mypy does not know, such as a class
-  of a library without type hints.
-- An intended error, in a test of that error, is silenced with `# type: ignore[nuke-di]`.
-- It works with mypy 1.13 and later, with the cache as without it: a change to a client deep in a
-  tree checks the calls of that tree again. The mypy daemon, `dmypy`, may miss such a change until
-  it restarts.
-- Pyright has no plugin API. With Pyright, [a test that injects every entrypoint](testing.md)
-  finds the same errors.
+To verify wiring across all entrypoints without connecting anything, run a [wiring test](testing.md).

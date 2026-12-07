@@ -140,3 +140,27 @@ def test_fixtures_show_descriptions_in_pytest_help(pytester: pytest.Pytester) ->
     assert session.ret == 0
     assert "A fresh container for one test." in output
     assert "The global `DI`, flushed before and after the test." in output
+
+
+def test_global_di_in_connecting_state_fails_without_resetting_lifetime(run: Run) -> None:
+    session = run(
+        """
+import pytest
+
+from nuke_di import pytest_plugin
+
+
+def test_connecting_state_is_not_reset() -> None:
+    DI._state = "connecting"
+    before = DI._binding_lifetime
+    try:
+        with pytest.raises(pytest.fail.Exception, match="global DI"):
+            pytest_plugin._release(DI, "the test left the global DI connected")
+        assert DI._binding_lifetime is before
+    finally:
+        DI._state = None
+        DI.flush()
+"""
+    )
+
+    session.assert_outcomes(passed=1)

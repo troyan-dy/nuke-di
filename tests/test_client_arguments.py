@@ -1,10 +1,11 @@
 import inspect
 import logging
+import sys
 from dataclasses import dataclass
 from functools import wraps
 from importlib import util as importlib_util
 from pathlib import Path
-from typing import Any, Final, cast
+from typing import Annotated, Any, Final, Generic, NewType, TypeVar, cast
 
 import pytest
 
@@ -267,3 +268,94 @@ def test_resolve_logs_only_when_debug_is_enabled(caplog: pytest.LogCaptureFixtur
         'Resolving dependency "Database"',
     ]
     assert caplog.records[0].__dict__["client"] == "Repository"
+
+
+ItemT = TypeVar("ItemT")
+UserDb = NewType("UserDb", Database)
+
+
+class GenericRepo(Client, Generic[ItemT]):
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+
+class StringRepo(GenericRepo[str]): ...
+
+
+async def test_annotated_and_concrete_generic_subclass_are_resolved() -> None:
+    class AnnotatedService(Client):
+        def __init__(self, db: Annotated[Database, "meta"], repo: StringRepo) -> None:
+            self.db = db
+            self.repo = repo
+
+    def handler(db: Annotated[Database, "meta"], repo: StringRepo) -> tuple[Database, StringRepo]:
+        return db, repo
+
+    deps = Dependencies()
+    service = deps.resolve(AnnotatedService)
+    assert isinstance(service.db, Database) and isinstance(service.repo, StringRepo)
+    assert service.repo.db is service.db and AnnotatedService in deps.clients
+
+    deps = Dependencies()
+    bound = deps.inject(handler)
+    assert Database in deps.clients and StringRepo in deps.clients
+    async with deps:
+        db, repo = bound()
+    assert isinstance(db, Database) and isinstance(repo, StringRepo) and repo.db is db
+
+
+def test_newtype_parameterized_generic_and_union_shapes() -> None:
+    class TakesNewType(Client):
+        def __init__(self, db: UserDb) -> None:
+            self.db = db
+
+    class TakesGeneric(Client):
+        def __init__(self, repo: GenericRepo[str]) -> None:
+            self.repo = repo
+
+    class TakesUnion(Client):
+        def __init__(self, dep: Database | Cache) -> None:
+            self.dep = dep
+
+    class TakesOptional(Client):
+        def __init__(self, dep: Database | None) -> None:
+            self.dep = dep
+
+    for bad_client, match in (
+        (TakesNewType, "which is not a client"),
+        (TakesGeneric, "which is not a client"),
+        (TakesUnion, "which is not a client"),
+        (TakesOptional, "a client cannot be optional"),
+    ):
+        with pytest.raises(InvalidSignatureError, match=match):
+            Dependencies().resolve(bad_client)
+
+    def caller_owned(db: UserDb, repo: GenericRepo[str], dep: Database | Cache) -> Any:
+        return db, repo, dep
+
+    bound = Dependencies().inject(caller_owned)
+    assert bound("a", "b", "c") == ("a", "b", "c")
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 type statement requires Python 3.12+")
+def test_pep695_type_alias_is_rejected_for_client_and_left_to_caller(tmp_path: Path) -> None:
+    module_path = tmp_path / "pep695_case.py"
+    module_path.write_text(
+        "from nuke_di import Client\n"
+        "type DbAlias = Database\n"
+        "class UsesAlias(Client):\n"
+        "    def __init__(self, db: DbAlias) -> None:\n"
+        "        self.db = db\n"
+        "def handler(db: DbAlias) -> object:\n"
+        "    return db\n",
+        encoding="utf-8",
+    )
+    spec = importlib_util.spec_from_file_location("pep695_case", module_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib_util.module_from_spec(spec)
+    module.__dict__.update(Database=Database)
+    spec.loader.exec_module(module)
+
+    with pytest.raises(InvalidSignatureError, match="which is not a client"):
+        Dependencies().resolve(module.UsesAlias)
+    assert Dependencies().inject(module.handler)("caller-value") == "caller-value"

@@ -32,15 +32,9 @@ disconnection, `resolve()` raises `RuntimeError` even for a previously resolved 
 Once disconnection clears the resolved clients, build and bind the clients for the next run
 before starting it. See [The container](container.md) for the rules for `inject()`.
 
-## Entry points and framework lifespans
+## Framework lifespans
 
-`@entrypoint` injects the function's clients and runs the function inside the container's
-context. Importing the module keeps the function available for direct calls.
-[The executable-module tests](../../tests/test_entrypoint.py) run the module in a subprocess.
-
-Framework adapters connect the container before the application's own startup work and
-disconnect it after the application's shutdown work. A failing connection prevents app
-startup. ASGI and FastAPI exercise these guarantees in
-[the ASGI lifespan tests](../../tests/test_asgi.py) and
-[the FastAPI lifecycle tests](../../tests/test_fastapi.py).
+The FastAPI integration connects the container before the application's own startup work and
+disconnects it after the application's shutdown work. A failing connection prevents app
+startup; see [the FastAPI lifecycle tests](../../tests/test_fastapi.py).
 The application or framework owns process signals and its background tasks.

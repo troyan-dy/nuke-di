@@ -3,11 +3,13 @@ from typing import Any, Final, TypeAlias
 
 from fastapi import APIRouter
 
-from nuke_di._integration import Binding, unique
-from nuke_di.fastapi.bindings import _bind_dependencies, _bind_route, _ContainerRoute
+from nuke_di.core import Dependencies
+from nuke_di.fastapi.bindings import _ROUTE_MARKER, Binding, unique
+from nuke_di.fastapi.rewrite import bind_dependencies, bind_route
 
 _Include: TypeAlias = tuple[APIRouter, list[Binding]]
 _BINDINGS_ATTR: Final = "nuke_di_bindings"
+_CONTAINER_ATTR: Final = "container"
 _TRACKED_ATTR: Final = "nuke_di_tracked"
 
 
@@ -16,48 +18,53 @@ class _Tracked:
         self.dependencies = dependencies
         self.includes: list[_Include] = []
 
+    def record(self, router: APIRouter, bindings: list[Binding]) -> None:
+        self.includes.append((router, bindings))
+
 
 class _WebSocketAdder:
-    def __init__(self, router: APIRouter, add: Callable[..., None], route_cls: type[_ContainerRoute]) -> None:
+    def __init__(self, router: APIRouter, add: Callable[..., None], container: Dependencies) -> None:
         self.router = router
         self.add = add
-        self.route_cls = route_cls
+        self.container = container
 
     def __call__(self, path: str, endpoint: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
-        bindings = _bind_route(endpoint, kwargs, self.route_cls)
+        bindings = bind_route(endpoint, kwargs, self.container)
         self.add(path, endpoint, *args, **kwargs)
-        setattr(self.router.routes[-1], _BINDINGS_ATTR, bindings)
+        route = self.router.routes[-1]
+        setattr(route, _BINDINGS_ATTR, bindings)
+        setattr(route, _ROUTE_MARKER, True)
+        setattr(route, _CONTAINER_ATTR, self.container)
 
 
-def _track(router: APIRouter, route_cls: type[_ContainerRoute]) -> None:
-    bindings = _bind_dependencies(router.dependencies, route_cls)
+def _track(router: APIRouter, container: Dependencies) -> None:
+    bindings = bind_dependencies(router.dependencies, container)
     setattr(router, _TRACKED_ATTR, _Tracked(bindings))
 
 
-def _include(
-    owner: APIRouter,
+def _prepare_include(
     router: APIRouter,
     kwargs: dict[str, Any],
-    route_cls: type[_ContainerRoute],
+    container: Dependencies,
     name: str,
-) -> None:
+) -> list[Binding]:
     other = router.route_class
-    if issubclass(other, _ContainerRoute) and other.container is not route_cls.container:
+    if getattr(other, _ROUTE_MARKER, False) and getattr(other, "container", None) is not container:
         raise TypeError(f"the router fills clients from another container than {name}")
-    bindings = _bind_dependencies(kwargs.get("dependencies") or (), route_cls)
-    tracked: _Tracked = getattr(owner, _TRACKED_ATTR)
-    tracked.includes.append((router, bindings))
+    return bind_dependencies(kwargs.get("dependencies") or (), container)
 
 
 def _include_router(
     owner: APIRouter,
     include_router: Callable[..., None],
-    route_cls: type[_ContainerRoute],
+    container: Dependencies,
     router: APIRouter,
     **kwargs: Any,
 ) -> None:
-    _include(owner, router, kwargs, route_cls, "this app")
+    bindings = _prepare_include(router, kwargs, container, "this app")
     include_router(router, **kwargs)
+    tracked: _Tracked = getattr(owner, _TRACKED_ATTR)
+    tracked.record(router, bindings)
 
 
 def _router_bindings(router: APIRouter) -> list[Binding]:

@@ -3,20 +3,22 @@ from pathlib import Path
 from typing import Final
 
 from llms_pages import BLOB_URL, RAW_URL, README, ROOT, documentation, full_page, page_text, without_navigation
+from llms_rules import (
+    AGENTS_GUIDE,
+    CONTEXT7_PATH,
+    SKILL_PATH,
+    agents_guide_text,
+    canonical_rules,
+    context7_text,
+    llms_intro,
+)
 
 GUIDE: Final = (
     "clients",
     "container",
     "lifecycle",
-    "workers-and-jobs",
+    "recipes",
     "fastapi",
-    "litestar",
-    "faststream",
-    "mcp",
-    "aiogram",
-    "taskiq",
-    "asgi",
-    "servers-in-workers",
     "testing",
     "configuration",
     "errors",
@@ -24,38 +26,30 @@ GUIDE: Final = (
     "development",
 )
 
-INTRO: Final = """\
-Before writing code with nuke-di, know what it deliberately lacks. A dependency is a `Client` subclass with a
-type-hinted `__init__` and async `connect()` / `disconnect()`. The type hint is the only registration, and all
-consumers of a client class in a container share one instance. There are no
-provider or factory functions (ADR-0005), no binding of a Protocol to an implementation, qualifiers or multibinding
-(ADR-0008), no per-request or per-message scopes (ADR-0006) and no retries in `connect()` (ADR-0009): the
-recipes in the guide reach the same results with plain clients, `mock()` and `override()`.
-Build new clients before startup. A connected container can look up existing clients with `resolve()`. Bind
-functions again after a flush or disconnect. Use `@entrypoint`
-for a module that takes no launch arguments. The application or framework owns process options, signals and
-background tasks."""
-
 SOURCES: Final = (README, *(f"docs/guide/{page}.md" for page in GUIDE))
 OPTIONAL: Final = (
     ("The whole documentation in one file", "llms-full.txt", "the README and the guide above, concatenated"),
-    ("Agent Skill", "skills/nuke-di/SKILL.md", "the model, the recipes and what not to write, on one page"),
+    ("Agent Skill", SKILL_PATH, "the model, the recipes and what not to write, on one page"),
     ("Examples", "examples/README.md", "runnable applications, each with its output and tests"),
     ("Changelog", "CHANGELOG.md", ""),
 )
 
 
-def full() -> str:
+def full(overrides: dict[str, str] | None = None) -> str:
     header = (
         "# nuke-di: the full documentation\n\n"
         "The README and every page of the guide, generated from the pages by scripts/llms.py.\n"
         f"Index: {RAW_URL}llms.txt\n"
     )
-    sections = [f"<!-- Source: {BLOB_URL}{source} -->\n\n{full_page(source)}" for source in SOURCES]
+    pages = overrides or {}
+    sections = []
+    for source in SOURCES:
+        text = pages.get(source)
+        sections.append(f"<!-- Source: {BLOB_URL}{source} -->\n\n{full_page(source, text)}")
     return "\n".join([header, *sections])
 
 
-def index() -> str:
+def index(rules: list[str]) -> str:
     lines = without_navigation(README, page_text(README))
     summary = next(filter(None, lines[1:]))
     return "\n".join(
@@ -64,7 +58,7 @@ def index() -> str:
             "",
             f"> {summary}",
             "",
-            INTRO,
+            llms_intro(rules),
             "",
             "## Docs",
             "",
@@ -80,7 +74,7 @@ def index() -> str:
 
 def _docs() -> list[str]:
     descriptions = documentation()
-    docs = [_entry("README", README, "the pitch, the Quick start, the principles and two examples")]
+    docs = [_entry("README", README, "the pitch, the Quick start, the principles and FastAPI example")]
     for source in SOURCES[1:]:
         title = page_text(source).splitlines()[0].removeprefix("# ")
         description = descriptions.get(Path(source).stem, "")
@@ -94,7 +88,14 @@ def _entry(title: str, path: str, description: str = "") -> str:
 
 
 def outputs() -> dict[str, str]:
-    return {"llms.txt": index(), "llms-full.txt": full()}
+    rules = canonical_rules()
+    agents = agents_guide_text(rules)
+    return {
+        CONTEXT7_PATH: context7_text(rules),
+        AGENTS_GUIDE: agents,
+        "llms.txt": index(rules),
+        "llms-full.txt": full({AGENTS_GUIDE: agents}),
+    }
 
 
 def _stale(generated: dict[str, str]) -> list[str]:

@@ -1,15 +1,27 @@
 ---
 name: nuke-di
-description: Use when writing, changing, reviewing or testing Python code that uses nuke-di (import nuke_di) - Client classes, DI.resolve / DI.inject, @entrypoint, nuke_di.fastapi / litestar / faststream / mcp / fastmcp / aiogram / taskiq / asgi, mock() / override(), the di / global_di pytest fixtures. Gives the whole model and the recipes, and keeps out the designs nuke-di rejects - provider functions, interface binding, per-request scopes and retries in connect().
+description: Use when writing, changing, reviewing or testing Python code that uses nuke-di (import nuke_di) - Client classes, DI.resolve / DI.inject, nuke_di.fastapi, mock(), the di / global_di pytest fixtures, and native framework recipes. Gives the whole model and what not to write - no provider functions, interface binding, per-request scopes, overrides, or connect retries.
 ---
 
 # nuke-di
 
 nuke-di is a small dependency injection library for async Python. Its whole model fits on this
 page, and it deliberately lacks features other DI libraries have. Write code in its shape, not in
-the shape of dishka, dependency-injector, injector, wireup or FastAPI `Depends`.
+the shape of dishka, dependency-injector, injector, wireup, or FastAPI `Depends`.
 
 Full manual in one file: https://raw.githubusercontent.com/troyan-dy/nuke-di/master/llms-full.txt
+
+## Canonical rules
+
+- A dependency is a `nuke_di.Client` subclass whose `__init__` takes its dependencies as type-hinted arguments; the type hint is the only registration.
+- Do I/O in `async def connect()` and release it in `async def disconnect()`; `__init__` only stores its arguments.
+- Wrap a third-party object (an httpx client, a database pool) in a `Client` subclass that creates it in `connect()`; there are no provider or factory functions (ADR-0005).
+- Depend on concrete `Client` subclasses: there is no `bind(Protocol, Impl)`, no qualifiers, and no multibinding; swap clients in tests with `mock()` (ADR-0008).
+- A client lives as long as its container: there are no per-request or per-message scopes; open per-request state through a method on a client (ADR-0006).
+- Build new clients (`resolve()`) and bind callables (`inject()`) before connecting. Call `inject()`-bound callables that capture clients only inside `async with container:` (while connected), and re-bind after a flush or disconnect.
+- Never retry or wait in `connect()`: it fails fast and the orchestrator restarts the process (ADR-0009).
+- The application or framework owns CLI arguments, signals, and task supervision. Use `nuke_di.fastapi` (`setup()`, `ClientRouter`, `ClientRoute`) for FastAPI, and native framework lifespans with `async with deps:` for scripts, Starlette, Litestar, FastStream, aiogram, MCP, and taskiq.
+- Prefer a fresh `Dependencies()` per test (or the `di` / `global_di` pytest fixtures) and register `mock()` before anything is resolved; verify wiring with a test calling `Dependencies().inject(...)`.
 
 ## The model
 
@@ -19,19 +31,22 @@ Full manual in one file: https://raw.githubusercontent.com/troyan-dy/nuke-di/mas
   `async def disconnect()`. Both are optional.
 - **One instance per container**: a `Client` lives as long as its container. `DI` is the global
   container; `Dependencies()` is a fresh one.
-- **Lifecycle**: build the tree (`DI.resolve(client_class)`, `DI.inject(func)`, `@entrypoint` or a
-  framework `setup()`), then `async with DI:` connects every client, dependencies first, and
-  disconnects them in reverse on exit. During startup and while connected, `resolve()`
-  can return a client the container already holds. Build new clients before connecting.
-- **A function takes clients by type hint** too: `DI.inject(handler)` binds every argument whose
-  type hint is a client. The caller supplies other arguments. Optional and positional-only
-  clients are rejected. Bind the function again before the next start after a flush or disconnect.
+- **Lifecycle**: build the tree (`deps.resolve(client_class)`, `deps.inject(func)`, or
+  `nuke_di.fastapi.setup(app)`), then `async with deps:` connects every client, dependencies first,
+  and disconnects them in reverse on exit. During startup and while connected, `resolve()` returns
+  a client the container already holds. Build new clients before connecting.
+- **A function takes clients by type hint** too: `deps.inject(handler)` binds every argument whose
+  type hint is a client. The caller supplies other arguments. Optional and positional-only clients
+  are rejected. Call a client-bound function only while connected, and bind again before the next
+  start after a flush or disconnect.
 
 ```python
+import asyncio
+
 from nuke_di import DI, Client
 
 
-class Settings(Client):  # configuration is a client too, see below
+class Settings(Client):
     database_url = "postgresql://localhost/app"
 
 
@@ -66,111 +81,33 @@ async def main() -> None:
     injected = DI.inject(handler)  # builds UserService -> Database -> Settings
     async with DI:  # connect() all, disconnect() all on exit
         await injected(42)
+
+
+asyncio.run(main())
 ```
 
 ## Recipes
 
-**A third-party object** (an `httpx.AsyncClient`, an asyncpg pool, a Kafka producer) becomes a
-`Client` subclass that creates the object in `connect()`, closes it in `disconnect()` and exposes
-the methods the application needs. There is no other way to register it.
-
-**Configuration** is a client too, read from the environment when the container builds it:
-
-```python
-import os
-from dataclasses import dataclass, field
-
-from nuke_di import Client
-
-
-@dataclass(frozen=True)
-class Settings(Client):
-    database_url: str = field(default_factory=lambda: os.environ["DATABASE_URL"])
-```
-
-The generated `__init__` supplies the same annotations as a handwritten constructor.
-
-**Two instances of one kind** (a primary and a replica) are two classes: `class Replica(Postgres)`
-with its own settings. **Several plugins** are a client that takes each of them in `__init__`.
-**An implementation per environment** is a client that picks one from its settings in `connect()`
-and delegates to it.
-
-**An executable module** uses one `@entrypoint` on an async function defined last. Run the
-module with `python -m app.report`. The decorator injects clients and runs the function
-inside the container context. A normal import returns the function unchanged. To accept launch
-arguments or manage tasks, put an explicit `main()` in the application.
+- **FastAPI**: `from nuke_di.fastapi import ClientRouter, setup`; call `setup(app, container)`
+  right after `app = FastAPI()`, before declaring routes; use `ClientRouter(container=container)` for
+  sub-routers. Put `create_app(container: Dependencies = DI)` behind a factory for isolated tests.
+- **Other frameworks & scripts**: use native lifespans and state (`app.state`, `Provide`,
+  `workflow_data`, `TaskiqDepends`, MCP lifespan context, explicit `asyncio.run(main())`) with
+  `async with deps:`. See [Recipes](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/recipes.md).
+- **Tests**: create a fresh `Dependencies()` (or use the `di` / `global_di` pytest fixtures), call
+  `deps.mock(ClientClass, fake)` before `resolve()` / `inject()`, and enter `async with deps:`.
+  See [Testing](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/testing.md).
 
 ```python
-from nuke_di import entrypoint
+from nuke_di import Dependencies
 
 
-@entrypoint
-async def main(reports: Reports) -> None:
-    await reports.publish()
-```
-
-**Frameworks**: handlers take clients by type hint, with no `Depends` / `Provide` / `inject()`
-per handler.
-
-- FastAPI: `from nuke_di.fastapi import setup`; `setup(app)` right after `app = FastAPI()`, before the routes.
-- Litestar: `from nuke_di.litestar import ClientPlugin`; `Litestar(handlers, plugins=[ClientPlugin()])`.
-- FastStream: `from nuke_di.faststream import setup`; `setup(app)` after `app = FastStream(broker)`.
-- Several FastAPI routes sharing request data and clients: a plain class whose `__init__` takes both, used
-  as `Annotated[Account, Depends()]`; not a `Client` subclass, which FastAPI would build per request
-  unconnected. An app factory `make_app(container)` calls `setup(app, container)` and creates its
-  `ClientRouter(container=container)` inside; apps on different containers can share route functions.
-- Publishing from a FastStream handler: a `Client` that takes the app's broker as a default argument,
-  `def __init__(self, nats: NatsBroker = broker)`, and leaves `connect()` / `disconnect()` to FastStream.
-- Strawberry GraphQL: resolvers read clients from `info.context`, a context class or getter that takes the
-  clients; on FastAPI `GraphQLRouter(schema, context_getter=Context, route_class=ClientRoute)`, on Litestar
-  `make_graphql_controller(..., context_getter=get_context)`.
-- MCP SDK (`mcp` 2.x): `from nuke_di.mcp import setup`; `setup(server)` right after
-  `server = MCPServer(...)`, before the tools. Tools and their `Resolve(...)` resolvers take clients;
-  resources and prompts do not.
-- FastMCP: `from nuke_di.fastmcp import setup`; `setup(mcp)` right after `mcp = FastMCP(...)`, before the
-  tools, resources and prompts, which take clients, as do their `Depends(...)` functions.
-- aiogram: `from nuke_di.aiogram import setup`; `setup(dp)` on the `Dispatcher`, not on a router; a handler is
-  `async def start(message: Message, users: UserService)`. Filters and scenes take no clients.
-- taskiq: `from nuke_di.taskiq import setup`; `setup(broker)` right after the broker, before the tasks;
-  the worker connects the clients, a process that only kicks tasks connects none. A client argument of a
-  task takes `= TaskiqDepends()` as its default, so type checkers accept `.kiq()` without it.
-  Run `taskiq worker --max-fails 1`, so a failed connect exits the process instead of looping.
-- A server can own its lifecycle directly. Resolve its clients before entering `async with deps`,
-  run the server with connected clients, and finish its work before leaving the context.
-  See [Servers with an explicit lifespan](https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/servers-in-workers.md).
-
-A framework without dependency injection (Starlette, Quart, aiohttp, a plain ASGI app) lists the
-clients its handlers take: `from nuke_di.asgi import lifespan`; `clients = lifespan(DI, UserService)`;
-`Starlette(routes, lifespan=clients)`, and a handler calls `clients.get(UserService)`. Quart enters
-`clients(self)` in `startup()` of a `Quart` subclass, around every serving hook (see the guide page
-asgi.md); aiohttp 3.14 takes `app.cleanup_ctx.append(clients)`.
-
-**Per-request state** (a transaction, a unit of work, a request id) is not a client: open it in
-the handler through a method of a long-lived client, e.g. `async with db.transaction() as tx:`.
-
-**Tests** replace a client; they never rewire the code under test. Replace before anything is
-resolved:
-
-```python
-from nuke_di import DI, Dependencies
-
-
-async def test_greet(di: Dependencies) -> None:  # `di`: a fresh container, from the pytest plugin
-    di.mock(Database).fetch_user.return_value = "alice"  # an autospec AsyncMock
+async def test_greet(di: Dependencies) -> None:
+    di.mock(Database).fetch_user.return_value = "alice"
     users = di.resolve(UserService)
     async with di:
         assert await users.greet(1) == "Hello, alice!"
-
-
-def test_api() -> None:  # the global DI, e.g. a FastAPI app; a Replacement is never connected
-    with DI.override(Database, FakeDatabase()), TestClient(app) as client:
-        assert client.get("/users/1").json() == "Hello, alice!"
 ```
-
-- `di` gives a fresh `Dependencies`, `global_di` the global `DI` flushed around the test. Async
-  tests need pytest-asyncio (`asyncio_mode = auto`).
-- An entrypoint or a handler can also be called directly with `AsyncMock()` arguments: importing the
-  module does not run it.
 
 ## Do not write
 
@@ -179,38 +116,20 @@ Each of these was proposed and rejected; the container has no API for them and w
 | Do not write | Write instead | Why |
 |---|---|---|
 | Provider or factory functions, `@provide`, generator providers, registering an instance or a lambda | A `Client` subclass that creates the object in `connect()` | [ADR-0005](https://github.com/troyan-dy/nuke-di/blob/master/docs/adr/0005-third-party-objects-as-client-classes.md) |
-| `bind(Protocol, Impl)`, an `__init__` argument typed with a `Protocol` / ABC, qualifiers (`Annotated[Postgres, "replica"]`), `list[Plugin]` multibinding | Depend on the concrete client; a subclass per instance; `mock()` / `override()` in tests | [ADR-0008](https://github.com/troyan-dy/nuke-di/blob/master/docs/adr/0008-clients-depend-on-concrete-clients.md) |
+| `bind(Protocol, Impl)`, an `__init__` argument typed with a `Protocol` / ABC, qualifiers (`Annotated[Postgres, "replica"]`), `list[Plugin]` multibinding | Depend on the concrete client; a subclass per instance; `mock()` in tests | [ADR-0008](https://github.com/troyan-dy/nuke-di/blob/master/docs/adr/0008-clients-depend-on-concrete-clients.md) |
 | Request / session / message scopes, a client per request | A long-lived `Client` with a method that opens the per-request object | [ADR-0006](https://github.com/troyan-dy/nuke-di/blob/master/docs/adr/0006-clients-live-as-long-as-the-container.md) |
 | Retries, backoff or "wait until ready" loops in `connect()` | Let `connect()` raise; the orchestrator restarts the process | [ADR-0009](https://github.com/troyan-dy/nuke-di/blob/master/docs/adr/0009-connect-is-fail-fast.md) |
 | I/O in `__init__`, or building a new client while connected | Store arguments in `__init__`, do I/O in `connect()`, and resolve new clients before startup | The container needs the full dependency tree at startup |
 | FastAPI `Depends(get_db)` or `DI.inject` per route to reach a client | A route argument typed with the client, after `setup(app)` | The integration does it |
-| Process options, signal handlers or task supervision in DI | Use the application or framework lifecycle | `@entrypoint` only runs a module with connected clients |
+| `@entrypoint` or `DI.override()` | Explicit `asyncio.run(main())` and `Dependencies()` + `mock()` | Simpler, predictable startup and test isolation |
+| Process options, signal handlers or task supervision in DI | Use the application or framework lifecycle | The container only manages clients |
 
 ## Check the result
 
-- **mypy plugin**: with `plugins = ["nuke_di.mypy"]` under `[tool.mypy]`, `mypy` reports an
-  argument that is not a client, a missing type hint and a cycle at every `resolve()`, `inject()`,
-  `@entrypoint`, with the path to it.
-- **A wiring test** builds every entrypoint without connecting anything; it also runs every
-  `__init__`:
-
-  ```python
-  @pytest.mark.parametrize("entrypoint", [sync.sync, consumer.consume])
-  def test_entrypoint_resolves(entrypoint: Callable[..., object]) -> None:
-      Dependencies().inject(entrypoint)
-  ```
-
-## Errors
-
-- `InvalidSignatureError ... which is not a client`: an argument of a client's `__init__` is typed
-  with something that is not a client (a `Protocol`, an ABC, `str`). Make it a concrete `Client`,
-  read the value from a settings client, or give the argument a default, which the container leaves
-  alone. A function given to `inject()` keeps its non-client arguments for the caller instead.
-- `CircularDependencyError`: two clients need each other; extract the shared part into a third
-  client both depend on.
-- `RuntimeError: ... already resolved, call mock() before resolve() or inject()`: move the
-  `mock()` / `override()` above the first `resolve()` / `inject()` / `TestClient(app)`.
-- If resolving a new client raises `RuntimeError`, build it before `async with DI`. If an
-  injected callable raises because its clients were flushed, call `inject()` again before the next start.
+```python
+@pytest.mark.parametrize("handler", [sync_handler, process_job])
+def test_wiring(handler: Callable[..., object]) -> None:
+    Dependencies().inject(handler)
+```
 
 Every exception: https://github.com/troyan-dy/nuke-di/blob/master/docs/guide/errors.md

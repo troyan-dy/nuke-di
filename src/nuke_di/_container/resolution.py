@@ -9,7 +9,7 @@ from nuke_di._container.signatures import injected_arguments
 from nuke_di._container.tree import resolve_tree
 from nuke_di.logs import CONTAINER_LOGGER, fields
 from nuke_di.naming import sname
-from nuke_di.types import Client, ClientT
+from nuke_di.types import Client, ClientT, isclient
 
 if TYPE_CHECKING:
     from nuke_di.core import Dependencies
@@ -19,12 +19,24 @@ logger = logging.getLogger(CONTAINER_LOGGER)
 ReturnT = TypeVar("ReturnT")
 
 
+def _cached_client(container: "Dependencies", client_class: type[Client]) -> Client | None:
+    try:
+        entry = container._clients.get(client_class)
+    except TypeError:
+        return None
+    return None if entry is None else entry.client
+
+
 def resolve_locked(container: "Dependencies", client_class: type[ClientT]) -> ClientT:
-    entry = container._clients.get(client_class)
-    if entry is not None and container._state != "disconnecting":
-        return cast(ClientT, entry.client)
-    if container.connected:
-        raise hints.resolve_refused(client_class, container._state)
+    state = container._state
+    if state != "disconnecting":
+        cached = _cached_client(container, client_class)
+        if cached is not None:
+            return cast(ClientT, cached)
+    if state is not None:
+        raise hints.resolve_refused(client_class, state)
+    if not isclient(client_class):
+        raise hints.not_a_client(client_class)
 
     opened = len(container._resolving)
     try:

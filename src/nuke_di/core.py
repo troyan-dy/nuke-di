@@ -1,6 +1,5 @@
-import contextlib
 import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Literal, TypeAlias, TypeVar, cast, overload
@@ -12,15 +11,11 @@ from nuke_di._container import (
     inject_function,
     not_a_client,
     resolve_locked,
-    resolve_refused,
 )
 from nuke_di._container.registry import BindingLifetime, ClientClass, Registration
 from nuke_di._container.replacements import (
     autospec,
     check_mockable,
-    check_overridable,
-    close_override,
-    exit_override,
     register_replacement,
 )
 from nuke_di.naming import display_names
@@ -29,7 +24,6 @@ from nuke_di.types import Client, ClientT, isclient
 
 ReturnT = TypeVar("ReturnT")
 
-_Override: TypeAlias = tuple[ClientClass, Client]
 _Lifecycle: TypeAlias = Literal["connecting", "connected", "disconnecting"]
 
 
@@ -39,7 +33,6 @@ class Dependencies:
     _clients: dict[ClientClass, Registration] = field(default_factory=dict, init=False)
     _state: _Lifecycle | None = field(default=None, init=False)
     _binding_lifetime: BindingLifetime = field(default_factory=BindingLifetime, init=False)
-    _overrides: list[_Override] = field(default_factory=list, init=False)
     _resolving: list[type[Client]] = field(default_factory=list, init=False)
     _resolving_set: set[type[Client]] = field(default_factory=set, init=False)
     _injecting: Callable[..., Any] | None = field(default=None, init=False)
@@ -75,6 +68,8 @@ class Dependencies:
         with self._lock:
             if self.connected:
                 raise already_connected("flush()")
+            if self._resolving:
+                raise RuntimeError("flush(): cannot flush while resolving clients")
 
             self._reset()
 
@@ -85,21 +80,13 @@ class Dependencies:
         await disconnect_all(self)
 
     def resolve(self, client_class: type[ClientT]) -> ClientT:
-        state = self._state
-        if state == "disconnecting":
-            raise resolve_refused(client_class, state)
-
-        try:
-            entry = self._clients.get(client_class)
-        except TypeError:
-            entry = None
-        if entry is not None:
-            return cast(ClientT, entry.client)
-
-        if state is not None:
-            raise resolve_refused(client_class, state)
-        if not isclient(client_class):
-            raise not_a_client(client_class)
+        if self._state != "disconnecting":
+            try:
+                entry = self._clients.get(client_class)
+            except TypeError:
+                entry = None
+            if entry is not None:
+                return cast(ClientT, entry.client)
 
         with self._lock:
             return resolve_locked(self, client_class)
@@ -126,32 +113,12 @@ class Dependencies:
             register_replacement(self, client_class, replacement)
             return replacement
 
-    @overload
-    def override(self, client_class: type[ClientT], new: None = None) -> contextlib.AbstractContextManager[Any]: ...
-
-    @overload
-    def override(self, client_class: type[ClientT], new: ClientT) -> contextlib.AbstractContextManager[ClientT]: ...
-
-    @contextlib.contextmanager
-    def override(self, client_class: type[ClientT], new: ClientT | None = None) -> Iterator[Any]:
-        with self._lock:
-            name = check_overridable(self, client_class)
-            replacement = self.mock(client_class, new)
-            entry: _Override = (client_class, replacement)
-            self._overrides.append(entry)
-        try:
-            yield replacement
-        except BaseException:
-            close_override(self, entry)
-            raise
-
-        exit_override(self, entry, name)
-
     def _reset(self) -> None:
         with self._lock:
             self._binding_lifetime.valid = False
+            self._binding_lifetime.ready = False
             self._binding_lifetime = BindingLifetime()
-            self._clients = {key: Registration(client, None) for key, client in self._overrides}
+            self._clients = {}
             self._state = None
 
     def _lifecycle_clients(self) -> dict[ClientClass, Client]:

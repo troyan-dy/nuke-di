@@ -220,13 +220,56 @@ def test_failed_resolve_inside_an_init_closes_only_its_own_frames() -> None:
     top = dep.resolve(Top)
 
     assert top.swallower.errors == [
-        "Circular dependency: Top -> Loop -> LoopLink -> Loop",
-        "Unbuildable.__init__ raised ValueError (resolving Top -> Bad2 -> Bad1 -> Bad0 -> Unbuildable): no pool",
+        "Circular dependency: Top -> Swallower -> Loop -> LoopLink -> Loop",
+        (
+            "Unbuildable.__init__ raised ValueError "
+            "(resolving Top -> Swallower -> Bad2 -> Bad1 -> Bad0 -> Unbuildable): no pool"
+        ),
     ]
-    assert top.swallower.paths == [[Top], [Top]]
+    assert top.swallower.paths == [[Top, Swallower], [Top, Swallower]]
     assert (dep._resolving, dep._resolving_set) == ([], set())
     assert list(dep.clients) == [Leaf, Swallower, Top]
     assert dep.clients[Top] is top
 
     with pytest.raises(CircularDependencyError, match=r"^Circular dependency: Loop -> LoopLink -> Loop$"):
         cast(Any, dep).resolve(Loop)
+
+
+def test_reentrant_self_resolve_flush_and_mock_are_rejected_during_init() -> None:
+    dep = Dependencies()
+
+    class SelfResolve(Client):
+        def __init__(self) -> None:
+            dep.resolve(SelfResolve)
+
+    class FlushesInInit(Client):
+        def __init__(self) -> None:
+            dep.flush()
+
+    class MocksSelfInInit(Client):
+        def __init__(self) -> None:
+            dep.mock(MocksSelfInInit)
+
+    with pytest.raises(InitializeDependencyError, match=r"SelfResolve -> SelfResolve") as excinfo:
+        dep.resolve(SelfResolve)
+    assert isinstance(excinfo.value.__cause__, CircularDependencyError)
+    with pytest.raises(InitializeDependencyError, match=r"cannot flush while resolving") as excinfo:
+        dep.resolve(FlushesInInit)
+    assert isinstance(excinfo.value.__cause__, RuntimeError)
+    with pytest.raises(InitializeDependencyError, match=r"currently being resolved") as excinfo:
+        dep.resolve(MocksSelfInInit)
+    assert isinstance(excinfo.value.__cause__, RuntimeError)
+
+
+def test_resolve_rejects_non_client_and_disconnecting_under_lock() -> None:
+    class Probe(Client): ...
+
+    dep = Dependencies()
+    with pytest.raises(TypeError):
+        cast(Any, dep).resolve(int)
+    dep._state = "disconnecting"
+    with pytest.raises(RuntimeError, match="disconnecting"):
+        dep.resolve(Probe)
+    dep._state = "connected"
+    with pytest.raises(RuntimeError, match="already connected"):
+        cast(Any, dep).resolve(int)

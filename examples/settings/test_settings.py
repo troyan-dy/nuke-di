@@ -12,11 +12,11 @@ async def test_every_client_gets_the_test_settings(di: Dependencies) -> None:
         assert db.settings is test_settings and cache.settings is test_settings
 
 
-async def test_the_job_with_override(di: Dependencies, capsys: pytest.CaptureFixture[str]) -> None:
-    with di.override(Settings, Settings(database_url="sqlite://", pool_size=2)):
-        injected = di.inject(show)
-        async with di:
-            await injected()
+async def test_the_job_with_mock(di: Dependencies, capsys: pytest.CaptureFixture[str]) -> None:
+    di.mock(Settings, Settings(database_url="sqlite://", pool_size=2))
+    injected = di.inject(show)
+    async with di:
+        await injected()
 
     assert "database: connected to sqlite://, pool of 2" in capsys.readouterr().out
 

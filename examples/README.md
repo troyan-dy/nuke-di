@@ -1,8 +1,8 @@
 # Examples
 
-Runnable scenarios for `nuke-di`, from a one-file script to a service with an API, a queue worker and a
-scheduled job. Every example is a small package with its own README: what the scenario is, how to run it, the
-real output, and a test that shows how to check it.
+Runnable scenarios for `nuke-di`, from a one-file script to a service with an API, a worker,
+and a job. Every example is a small package with its own README: what the scenario is, how to run
+it, the real output, and tests.
 
 ## How to run
 
@@ -17,54 +17,36 @@ Hello, user-42!
 database: disconnected
 ```
 
-The tests of every example run with `uv run pytest` from here, or `uv run pytest <example>` for one of
-them. The examples with a web server start it with `uv run --with uvicorn ...`, and those with a
-message broker need a local NATS:
-
-```bash
-docker run -d --rm --name nats -p 4222:4222 nats:2.10
-```
+The tests of every example run with `uv run pytest` from here, or `uv run pytest <example>` for
+one of them.
 
 ## Scenarios
 
 ### Basics
 
-| Example                                     | Scenario                                                                    |
-|---------------------------------------------|-----------------------------------------------------------------------------|
-| [hello](hello/)                             | The smallest program: two clients, `inject()` and `async with DI`           |
-| [settings](settings/)                       | Configuration from environment variables as a client, replaced in tests     |
-| [dataclass_clients](dataclass_clients/)     | `@dataclass` on a `Client` subclass                    |
-| [startup_failures](startup_failures/)       | A dependency that is down or hangs, and a tree that cannot be built         |
+| Example                                 | Scenario                                                                    |
+|-----------------------------------------|-----------------------------------------------------------------------------|
+| [hello](hello/)                         | The smallest program: two clients, `inject()` and `async with DI`           |
+| [settings](settings/)                   | Configuration from environment variables as a client, replaced in tests     |
+| [dataclass_clients](dataclass_clients/) | `@dataclass` on a `Client` subclass                                         |
+| [startup_failures](startup_failures/)   | A dependency that is down or hangs, and a tree that cannot be built         |
 
-### Scripts and jobs
+### Scripts
 
-| Example                                     | Scenario                                                                    |
-|---------------------------------------------|-----------------------------------------------------------------------------|
-| [plain_script](plain_script/)               | A one-off script with its own container, and an explicit `main()`                     |
-| [http_job](http_job/)                       | An `httpx.AsyncClient` wrapped as a client, requests made concurrently      |
+| Example                                 | Scenario                                                                    |
+|-----------------------------------------|-----------------------------------------------------------------------------|
+| [plain_script](plain_script/)           | A one-off script with its own container and an explicit `main()`            |
 
-### Workers and queues
+### Web frameworks
 
-| Example                                     | Scenario                                                                    |
-|---------------------------------------------|-----------------------------------------------------------------------------|
-| [sqlite_queue](sqlite_queue/)               | A task queue on a SQLite table: one command enqueues, another drains it           |
-| [nats_worker](nats_worker/)                 | A worker subscribed to NATS with nats-py, in a queue group                  |
-
-### Frameworks
-
-| Example                                     | Scenario                                                                    |
-|---------------------------------------------|-----------------------------------------------------------------------------|
-| [fastapi_app](fastapi_app/)                 | FastAPI: routes, a router, a dependency, a websocket and a lifespan         |
-| [litestar_app](litestar_app/)               | Litestar with `ClientPlugin`: handlers, a dependency and a controller       |
-| [starlette_app](starlette_app/)             | Starlette with `nuke_di.asgi.lifespan()`: handlers ask it for clients       |
-| [faststream_nats](faststream_nats/)         | FastStream on NATS: a subscriber with clients and a publisher               |
-| [mcp_server](mcp_server/)                   | An MCP server on the SDK and on FastMCP: tools, a resource and a prompt     |
-| [aiogram_bot](aiogram_bot/)                 | An aiogram Telegram bot: handlers with clients, run against a fake Telegram |
-| [taskiq_app](taskiq_app/)                   | taskiq: tasks with clients, a generator dependency, an `InMemoryBroker`      |
+| Example                                 | Scenario                                                                    |
+|-----------------------------------------|-----------------------------------------------------------------------------|
+| [fastapi_app](fastapi_app/)             | FastAPI: routes, a router, a dependency, a websocket, and a lifespan        |
+| [starlette_app](starlette_app/)         | Starlette with a native lifespan and `app.state`                            |
 
 ### Putting it together
 
-| Example                                     | Scenario                                                                    |
-|---------------------------------------------|-----------------------------------------------------------------------------|
-| [testing](testing/)                         | A cookbook of tests: `mock()`, `override()`, fixtures, entrypoints, wiring |
-| [service_layout](service_layout/)           | One service, three processes: an API, an outbox worker and a cleanup job, with Kubernetes manifests |
+| Example                                 | Scenario                                                                    |
+|-----------------------------------------|-----------------------------------------------------------------------------|
+| [testing](testing/)                     | A cookbook of tests: `mock()`, fresh containers, fixtures, and wiring       |
+| [service_layout](service_layout/)       | One service, three processes: an API, an outbox worker, and a cleanup job   |

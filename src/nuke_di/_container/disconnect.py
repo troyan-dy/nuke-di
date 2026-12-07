@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from nuke_di._container.messages import names
 from nuke_di._container.order import (
+    BudgetTimeoutError,
     LifecycleCancellation,
     dependencies_among,
     in_dependency_order,
@@ -74,9 +75,9 @@ class Disconnect:
             if self._cancellation.group_is_cancelling():
                 raise
             logger.exception("%s.disconnect() raised CancelledError", name, extra=client_fields(name))
-        except TimeoutError:
+        except BudgetTimeoutError as exc:
             duration = time.perf_counter() - started
-            self._log_timeout(name, duration, cut_off=remaining < self._timeout)
+            self._log_timeout(name, duration, exc, cut_off=remaining < self._timeout)
         except Exception as exc:
             logger.exception(
                 "%s.disconnect() raised %s: %s",
@@ -102,6 +103,7 @@ class Disconnect:
             self._budget = settings.disconnect_deadline
             self._names = names(container)
             container._state = "disconnecting"
+            container._binding_lifetime.ready = False
             return clients
 
     def _log_success(self, name: str, started: float) -> None:
@@ -116,19 +118,23 @@ class Disconnect:
                 extra=client_fields(name, duration),
             )
 
-    def _log_timeout(self, name: str, duration: float, *, cut_off: bool) -> None:
+    def _log_timeout(self, name: str, duration: float, exc: BudgetTimeoutError, *, cut_off: bool) -> None:
+        location = exc.location()
+        where = "" if location is None else f" (waiting at {location})"
         if cut_off:
             logger.exception(
-                "%s did not disconnect before DISCONNECT_DEADLINE_SECONDS ran out (%gs)",
+                "%s did not disconnect before DISCONNECT_DEADLINE_SECONDS ran out (%gs)%s",
                 name,
                 self._budget,
+                where,
                 extra=client_fields(name, duration),
             )
         else:
             logger.exception(
-                "%s did not disconnect within %gs (DISCONNECT_TIMEOUT_SECONDS)",
+                "%s did not disconnect within %gs (DISCONNECT_TIMEOUT_SECONDS)%s",
                 name,
                 self._timeout,
+                where,
                 extra=client_fields(name, duration),
             )
 
